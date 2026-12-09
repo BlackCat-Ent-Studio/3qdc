@@ -58,7 +58,7 @@ ok('3qdc lists the pages without an admin part; skystory has news and music, hoa
   assert.deepEqual(Object.keys(sky.modules), ['tin-tuc', 'nhac']);
   const hm = GAMES.find((x) => x.id === 'hoanmythegioi');
   assert.deepEqual(Object.keys(hm.modules), ['tin-tuc', 'bang-xep-hang', 'nhac']);
-  assert.deepEqual(hm.modules['tin-tuc'].cats, ['su-kien']);
+  assert.deepEqual(hm.modules['tin-tuc'].cats, ['su-kien', 'thu-vien']);
 });
 ok('tienmavogioi.com (and www, any case or port) opens Tiên Ma Vô Giới; an unknown host stays 3qdc', () => {
   for (const h of ['tienmavogioi.com', 'www.tienmavogioi.com', 'TIENMAVOGIOI.COM:443']) assert.equal(gameOfHost(h).id, 'hoanmythegioi', h);
@@ -106,12 +106,14 @@ if (portAt > 0) {
     const me = JSON.parse((await get('/toi')).text);
     assert.deepEqual(me.games.map((g) => g.id), ['3qdc', 'skystory', 'hoanmythegioi']); n++; console.log('ok   /toi lists 3qdc, skystory and hoanmythegioi');
     const [g3, sk, hm] = me.games;
-    assert.deepEqual(sk.parts.map((p) => p.id), ['tin-tuc']); assert.deepEqual(hm.parts.map((p) => p.id), ['tin-tuc']);
+    // the owner sees every part a game switches on in games.mjs (skystory and hoanmythegioi gained music / ranking after this check was written)
+    const partsOf = (id) => Object.keys(GAMES.find((g) => g.id === id).modules).sort();
+    assert.deepEqual(sk.parts.map((p) => p.id).sort(), partsOf('skystory')); assert.deepEqual(hm.parts.map((p) => p.id).sort(), partsOf('hoanmythegioi'));
     assert.deepEqual(g3.parts.map((p) => p.id).sort(), ['dang-ky-som', 'nhac', 'phieu-be-ngoan', 'tin-tuc']);
     assert.ok(g3.sites.some((s) => s.id === 'chinh' && s.host === '3qdc.wanmeivn.com' && s.module === 'tin-tuc') && g3.sites.some((s) => s.id === 'wiki' && s.path === '/wiki/'));
     assert.ok(g3.parts.every((p) => p.perms && Object.keys(p.perms).length)); n++; console.log('ok   /toi carries the parts switched on (with permission labels) and the sites of each game');
     const st = JSON.parse((await get('/trang-thai-trang')).text);
-    assert.deepEqual(Object.keys(st.sites).sort(), g3.sites.map((s) => '3qdc/' + s.id).sort());
+    assert.deepEqual(Object.keys(st.sites).sort(), me.games.flatMap((g) => g.sites.map((s) => g.id + '/' + s.id)).sort());
     assert.ok(Object.values(st.sites).every((v) => typeof v.ok === 'boolean' && Number.isInteger(v.code))); n++; console.log('ok   /trang-thai-trang answers for each site of the games the account can open');
   }
 }

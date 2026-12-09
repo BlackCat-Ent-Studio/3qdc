@@ -1,6 +1,6 @@
 // news-routes.mjs — answers /tin-tuc, /tin-tuc/<slug>, /api/tin-tuc and the editor pages under /quan-tri;
 // returns false for every other request.
-import { CATS, SLUG_RE, SLUG_MAX, isCat, siteOfHost, onSite } from './news-config.mjs';
+import { SLUG_RE, SLUG_MAX, isCat, catsOf, siteOfHost, onSite } from './news-config.mjs';
 import { newsStore } from './news-store.mjs';
 import { gameOfHost } from '../admin/games.mjs';
 import { renderListPage, renderDetailPage, renderNotFound } from './news-pages.mjs';
@@ -35,7 +35,8 @@ export async function handleNews(req, res, cleanPath, u) {
 
   if (cleanPath === '/tin-tuc') {
     const want = u.searchParams.get('muc');
-    sendPage(req, res, 200, renderListPage(await sitePosts(), isCat(want) ? want : CATS[0].id));
+    const tabs = catsOf('3qdc');
+    sendPage(req, res, 200, renderListPage(await sitePosts(), tabs.some((c) => c.id === want) ? want : tabs[0].id));
     return true;
   }
 

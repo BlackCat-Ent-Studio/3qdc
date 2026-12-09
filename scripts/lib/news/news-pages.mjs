@@ -1,7 +1,7 @@
 // news-pages.mjs — HTML for /tin-tuc (list), /tin-tuc/<slug> (article) and the not-found page.
 // The article page is rendered completely on the server so Facebook reads its share tags (og:*).
 // The list page ships the visible articles as JSON and draws tabs / search / "Xem thêm bài" in the browser.
-import { SITE_ORIGIN, CATS, DEFAULT_COVER, catName } from './news-config.mjs';
+import { SITE_ORIGIN, DEFAULT_COVER, catName, catsOf } from './news-config.mjs';
 import { esc, pageShell } from './news-theme.mjs';
 
 const KV = '/3qdc-vi/home/anh-nen-slogan-vi.webp';
@@ -106,7 +106,7 @@ function listApp() {
 
 export function renderListPage(visible, muc) {
   const data = {
-    muc, cats: CATS, icon: SEARCH_ICON,
+    muc, cats: catsOf('3qdc'), icon: SEARCH_ICON,
     posts: visible.map((p) => ({ slug: p.slug, title: p.title, category: p.category, summary: p.summary || '', cover: coverOf(p), date: dmy(p.publishAt), pinned: !!p.pinned })),
   };
   const title = 'Tin tức | 3Q Đại Chiến';

@@ -6,8 +6,8 @@
 import { newsStore, isVisible } from '../../news/news-store.mjs';
 import { uploadsOf, UPLOAD_MAX } from '../../news/news-uploads.mjs';
 import { summaryOf, mayDelete } from '../../news/news-workflow.mjs';
-import { CATS, catName, SITES, siteName, siteOf, SLUG_MAX, SPLIT_SITES } from '../../news/news-config.mjs';
-import { gameById } from '../games.mjs';
+import { CATS, catName, catsOf, SITES, siteName, siteOf, SLUG_MAX, SPLIT_SITES } from '../../news/news-config.mjs';
+import { gameById, GAMES } from '../games.mjs';
 import { newsRoleOf } from '../grants.mjs';
 import { saveArticle } from '../news-actions.mjs';
 import { moveToTrash } from '../trash.mjs';
@@ -110,7 +110,7 @@ export const NEWS_TOOLS = [
         tieu_de: { type: 'string', description: 'Tiêu đề (tối đa 150 ký tự).' },
         duong_dan: { type: 'string', description: 'Đường dẫn: chữ thường không dấu, số, gạch ngang. Bỏ trống để tự tạo từ tiêu đề.' },
         tom_tat: { type: 'string', description: 'Tóm tắt (tối đa 220 ký tự). Cần có trước khi gửi duyệt/đăng.' },
-        muc: { type: 'string', enum: CATS.map((c) => c.id), description: `Mục: ${CATS.map((c) => `${c.id} (${c.name})`).join(', ')}.` },
+        muc: { type: 'string', enum: CATS.map((c) => c.id), description: `Mục: ${CATS.map((c) => `${c.id} (${c.name})`).join(', ')}. Mỗi game chỉ dùng một số mục: ${GAMES.filter((g) => g.modules['tin-tuc']).map((g) => `${g.id}: ${catsOf(g.id).map((c) => c.id).join(', ')}`).join('; ')}.` },
         trang: { type: 'string', enum: SITES.map((s) => s.id), description: `Trang đăng bài: ${SITES.map((s) => `${s.id} (${s.name})`).join(', ')}. Mặc định chinh.` },
         anh_bia: { type: 'string', description: 'Đường dẫn ảnh bìa (từ ds_anh hoặc tai_anh_tu_link). Cần có trước khi gửi duyệt/đăng.' },
         noi_dung: { type: 'string', description: 'Nội dung HTML của bài.' },

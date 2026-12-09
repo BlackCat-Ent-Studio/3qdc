@@ -7,11 +7,13 @@ export const SITE_ORIGIN = (process.env.NEWS_SITE_ORIGIN || 'https://3qdc.wanmei
 // The news of this server are the news of the game 3qdc (the book of games: scripts/lib/admin/games.mjs).
 const GAME = gameById('3qdc');
 
-// The three tabs, in display order; the first one is the default.
+// Every section an article can belong to, in display order; the first one is the default tab of 3qdc's /tin-tuc.
+// Each game picks the sections it uses with `cats` in games.mjs ('thu-vien' is only Tiên Ma Vô Giới's library page).
 export const CATS = [
   { id: 'thong-bao', name: 'Thông báo' },
   { id: 'su-kien', name: 'Sự kiện' },
   { id: 'cam-nang', name: 'Cẩm nang' },
+  { id: 'thu-vien', name: 'Thư viện' },
 ];
 
 // Article addresses: lowercase ASCII words joined by single dashes, at most 80 characters.

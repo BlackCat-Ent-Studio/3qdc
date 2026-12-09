@@ -37,6 +37,7 @@ export const GAMES = [
           '/3qdc-vi/home/tinh-nang-5-vi.png',
         ],
         uploadUrl: '/tin-tuc-anh',
+        cats: ['thong-bao', 'su-kien', 'cam-nang'],
       },
       // background music: 3qdc's files stay in overrides/home/nhac (the home page reads that folder directly)
       'nhac': {},
@@ -54,7 +55,7 @@ export const GAMES = [
       { id: 'game', name: 'Chơi trên web', hint: 'web.skystory.wanmeivn.com (VPS .23)', hosts: ['web.skystory.wanmeivn.com'], module: null },
     ],
     modules: {
-      'tin-tuc': { imageLibrary: [], uploadUrl: '/tin-tuc-anh' },
+      'tin-tuc': { imageLibrary: [], uploadUrl: '/tin-tuc-anh', cats: ['thong-bao', 'su-kien', 'cam-nang'] },
       // the songs are in data/games/skystory/nhac/bai; the home page reads them at /api/nhac (Caddy sends it here)
       'nhac': {},
     },
@@ -70,7 +71,8 @@ export const GAMES = [
       { id: 'chinh', name: 'Trang chủ', hint: 'tienmavogioi.com (trang tĩnh đặt ở máy .21) — bảng Sự kiện, Bảng xếp hạng', hosts: ['tienmavogioi.com', 'www.tienmavogioi.com', 'hoanmythegioi.wanmeivn.com'], module: 'tin-tuc' },
     ],
     modules: {
-      'tin-tuc': { imageLibrary: [], uploadUrl: '/tin-tuc-anh', cats: ['su-kien'] },
+      // Thư viện: trang tienmavogioi.com/thu-vien/ (đặt ở .21) đọc /api/tin-tuc?muc=thu-vien
+      'tin-tuc': { imageLibrary: [], uploadUrl: '/tin-tuc-anh', cats: ['su-kien', 'thu-vien'] },
       'bang-xep-hang': {},
       'nhac': {}, // no default songs: the owner adds them
     },
