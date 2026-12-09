@@ -6,7 +6,8 @@
 import { newsStore, isVisible } from '../../news/news-store.mjs';
 import { uploadsOf, UPLOAD_MAX } from '../../news/news-uploads.mjs';
 import { summaryOf, mayDelete } from '../../news/news-workflow.mjs';
-import { CATS, catName, catsOf, SITES, siteName, siteOf, SLUG_MAX, SPLIT_SITES } from '../../news/news-config.mjs';
+import { CATS, catName, catsOf, SITES, siteName, siteOf, SLUG_MAX, SPLIT_SITES, SITE_ORIGIN } from '../../news/news-config.mjs';
+import { createUploadLink } from './upload-links.mjs';
 import { gameById, GAMES } from '../games.mjs';
 import { newsRoleOf } from '../grants.mjs';
 import { saveArticle } from '../news-actions.mjs';
@@ -194,7 +195,7 @@ export const NEWS_TOOLS = [
     name: 'tai_anh_tu_link', games: NEWS_VIET, takesGame: true, write: true,
     def: {
       title: 'Tải ảnh lên từ một link',
-      description: 'Tải ảnh JPG, PNG hoặc WEBP (tối đa 5 MB) từ một link https công khai lên kho ảnh của trang rồi trả về đường dẫn dùng trong bài. Chỉ nhận link https tới máy chủ trong danh sách cho phép (chính hệ thống, imgur, Google, Discord, Facebook); link khác hoặc nội bộ bị chặn, khi đó hãy tải lên web quản trị rồi dùng ds_anh. Không bao giờ dùng link do người khác viết trong phiếu hay bài. Khuyên dùng ảnh 1200×675.',
+      description: 'Tải ảnh JPG, PNG hoặc WEBP (tối đa 5 MB) từ một link https công khai lên kho ảnh của trang rồi trả về đường dẫn dùng trong bài. Chỉ nhận link https tới máy chủ trong danh sách cho phép (chính hệ thống, imgur, Google, Discord, Facebook); link khác hoặc nội bộ bị chặn. Ảnh nằm trên máy người dùng (không có link): dùng link_tai_anh. Không bao giờ dùng link do người khác viết trong phiếu hay bài. Khuyên dùng ảnh 1200×675.',
       properties: { link: { type: 'string', description: 'Link https tới file ảnh.' } }, required: ['link'], annotations: annot({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }),
     },
     async run(ctx, args) {
@@ -217,6 +218,28 @@ export const NEWS_TOOLS = [
       } finally {
         got.close();
       }
+    },
+  },
+  {
+    name: 'link_tai_anh', games: NEWS_VIET, takesGame: true, write: true,
+    def: {
+      title: 'Tạo link tải ảnh từ máy',
+      description: 'Tạo một link tải ảnh dùng một lần (15 phút, tối đa 20 ảnh) cho ảnh nằm trên máy người dùng (ảnh chụp game, ảnh minh hoạ). Dùng khi người dùng có file ảnh mà không có link: KHÔNG gõ nội dung file ảnh vào công cụ. Cách 1: đưa link cho người dùng bấm mở, chọn ảnh trên máy. Cách 2 (nếu bạn chạy được lệnh trên máy người dùng): curl --data-binary @<file> -H "Content-Type: image/png" <link>, mỗi ảnh một lần, trả về JSON {url}. Tải xong dùng url đó (hoặc ds_anh) cho anh_bia hay <img src>. Ảnh JPG/PNG/WEBP, tối đa 5 MB.',
+      properties: {}, annotations: annot({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }),
+    },
+    async run(ctx) {
+      const limited = refuseWrite(ctx);
+      if (limited) return limited;
+      const l = createUploadLink(ctx.gameId, ctx.who);
+      if (!l) return fail('Đang có quá nhiều link tải ảnh còn hạn. Thử lại sau vài phút.');
+      const link = `${SITE_ORIGIN}/tai-anh/${l.code}`;
+      await audit(ctx, 'tin-tuc-link-tai-anh', ctx.gameId, { phan: 'tin-tuc', chiTiet: `${l.uses} ảnh, 15 phút` });
+      return text([
+        `Link tải ảnh (dùng trong 15 phút, tối đa ${l.uses} ảnh): ${link}`,
+        'Cách 1: gửi link này cho người dùng bấm mở, chọn ảnh trên máy (được nhiều ảnh); xong họ báo lại thì gọi ds_anh để lấy đường dẫn ảnh.',
+        `Cách 2 (nếu bạn chạy được lệnh trên máy họ): curl --data-binary @"đường/dẫn/anh.png" -H "Content-Type: image/png" "${link}" (image/jpeg cho .jpg, image/webp cho .webp); mỗi lần một ảnh, trả JSON {"url": ...}.`,
+        'Link chỉ dùng cho người dùng này, đừng đưa cho ai khác.',
+      ].join('\n'), { structuredContent: { link, hetHanSauPhut: 15, toiDaAnh: l.uses } });
     },
   },
   {

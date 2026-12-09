@@ -49,6 +49,8 @@ import { handleSignup } from './scripts/lib/signup/signup-routes.mjs';
 import { handlePhieu } from './scripts/lib/phieu/phieu-routes.mjs';
 // /mcp: the gift-ticket tools for a "Duyệt phiếu" person's own Claude (bearer code, see scripts/lib/phieu/phieu-mcp.mjs)
 import { handleMcp } from './scripts/lib/phieu/phieu-mcp.mjs';
+// /tai-anh/<code>: one-time picture upload links handed out by the Claude tool link_tai_anh
+import { handleUploadLink } from './scripts/lib/admin/mcp/upload-links.mjs';
 import { SITE_ORIGIN } from './scripts/lib/news/news-config.mjs';
 import { checkGames } from './scripts/lib/admin/modules.mjs';
 import { checkDataLayout } from './scripts/lib/admin/data-layout.mjs';
@@ -275,6 +277,7 @@ export function startServer(port = 8080) {
       // Phiếu Bé Ngoan has its own host name (phieubengoan.3qdc.wanmeivn.com): every address on it is answered there
       if (await handlePhieu(req, res, pathname)) return;
       if (await handleMcp(req, res, pathname.replace(/\/+$/, ''))) return;
+      if (await handleUploadLink(req, res, pathname)) return;
 
       // --- section entries (real-path → native build entry) ---
       // The home page (layout-v2) is the main site at /, for every device (it replaced the old fab landing).

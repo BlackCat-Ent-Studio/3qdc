@@ -28,4 +28,4 @@ export function isAllowedHost(host, list = ALLOWED_LINK_HOSTS) {
   return list.some((p) => compile(p).test(h));
 }
 
-export const ALLOWED_HINT = 'Chỉ tải được từ các máy chủ trong danh sách cho phép (chính hệ thống *.wanmeivn.com, imgur, Google, Discord, Facebook). Hãy tải ảnh lên web quản trị rồi dùng ds_anh (nhạc: tải trên trang quản trị Nhạc nền).';
+export const ALLOWED_HINT = 'Chỉ tải được từ các máy chủ trong danh sách cho phép (chính hệ thống *.wanmeivn.com, imgur, Google, Discord, Facebook). Ảnh trên máy người dùng: dùng link_tai_anh (hoặc tải lên web quản trị rồi dùng ds_anh) (nhạc: tải trên trang quản trị Nhạc nền).';

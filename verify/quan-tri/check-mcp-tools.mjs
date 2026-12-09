@@ -127,7 +127,7 @@ const usersFile = () => JSON.parse(readFileSync(join(root, 'he-thong', 'users.js
 const idOf = (res) => Number(say(res).match(/#(\d+)/)[1]);
 const publicStatus = async (slug) => (await req('GET', `/tin-tuc/${slug}`)).status;
 
-const NEWS_VIET = ['ds_anh', 'ds_bai', 'gui_duyet', 'rut_ve_nhap', 'tai_anh_tu_link', 'viet_bai', 'xem_bai'];
+const NEWS_VIET = ['ds_anh', 'ds_bai', 'gui_duyet', 'link_tai_anh', 'rut_ve_nhap', 'tai_anh_tu_link', 'viet_bai', 'xem_bai'];
 const NEWS_DUYET = [...NEWS_VIET, 'dang_bai', 'go_bai', 'tra_lai', 'xoa_bai'];
 const TRASH = ['khoi_phuc', 'thung_rac'];
 const TICKET_DUYET = ['tra_qua', 'tu_choi', 'xem_phieu'];
