@@ -92,7 +92,7 @@ h1 { font: 400 clamp(30px, 6vw, 44px)/1.15 var(--font-display); color: var(--gol
   margin-top: 8px; padding-top: 12px; border-top: 1px dashed #b89d6c; font-size: 14px; color: var(--ink-soft); }
 #player .who .email { color: var(--paper-ink); font-weight: 700; }
 /* tabs: two lacquer plaques hung on cords */
-#player .tabs { display: flex; justify-content: center; gap: 14px; margin: 26px 0 6px; }
+#player .tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px 14px; margin: 26px 0 6px; }
 #player .tab { position: relative; white-space: nowrap; cursor: pointer; padding: 9px 22px 8px; min-height: 44px; font: 400 19px var(--font-display); color: var(--paper-ink);
   background: linear-gradient(#f3e3bd, #e3c98f); border: 2px solid #9c7a3c; border-radius: 3px; box-shadow: inset 0 0 0 2px #f8eccd, 0 3px 0 #8c6a31; }
 #player .tab::before { content: ""; position: absolute; left: 50%; top: -14px; width: 34px; height: 14px; transform: translateX(-50%);
@@ -161,6 +161,34 @@ h1 { font: 400 clamp(30px, 6vw, 44px)/1.15 var(--font-display); color: var(--gol
 #player .stamp { font: 700 12px var(--font-body); letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border: 2px solid currentColor; border-radius: 4px; transform: rotate(-4deg); }
 #player .stamp.tra { color: var(--jade); } #player .stamp.tu { color: var(--seal); } #player .stamp.cho { color: var(--amber); }
 #player .empty { color: var(--ink-soft); text-align: center; padding: 20px; border: 1px dashed #c9b088; }
+/* events: schedule line under the rules, notices, picture form, status card */
+#player .evmeta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-size: 14px; color: var(--paper-ink); }
+#player .evmeta .tm { font-weight: 700; font-variant-numeric: tabular-nums; }
+#player .evmeta .gift { color: var(--ink-soft); } #player .evmeta .gift b { color: var(--seal-dk); }
+#player .cd { font-weight: 700; color: var(--seal); font-variant-numeric: tabular-nums; }
+#player .tab .count.soon { font-size: 11px; padding: 0 8px; }
+#player .tab[aria-selected="true"] .count { background: #ffffff2e; }
+#player .lock { text-align: center; padding: 22px 12px 14px; border: 1.5px dashed #b89d6c; background: #fbf4e2aa; }
+#player .lock h2 { font: 400 26px/1.2 var(--font-display); color: var(--seal-dk); margin: 0 0 6px; text-wrap: balance; }
+#player .lock p { margin: 4px auto; max-width: 52ch; }
+#player .lock .cd { font-size: 24px; display: block; margin-top: 6px; }
+#player .hgrp { font: 400 20px var(--font-display); color: var(--seal-dk); margin: 6px 0 -4px; }
+#player .hgrp:first-child { margin-top: 0; }
+#player .status { margin-bottom: 20px; }
+#player .status .big { font: 400 24px/1.25 var(--font-display); color: var(--seal-dk); margin: 0; text-wrap: balance; }
+#player .pick { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+#player .pick .btn-add { display: inline-flex; align-items: center; min-height: 44px; position: relative; }
+#player .pick .btn-add:focus-within { outline: 2px solid var(--seal); outline-offset: 2px; }
+#player .pick input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+#player .pick .fn { font-size: 13.5px; color: var(--ink-soft); overflow-wrap: anywhere; }
+#player .shot { margin: 4px 0 0; padding: 8px; border: 1px solid #d6bf92; background: #fbf4e2; justify-self: start; max-width: 100%; }
+#player .shot img { display: block; max-width: 100%; max-height: 240px; width: auto; height: auto; }
+#player progress { width: 100%; height: 10px; accent-color: var(--seal); }
+#player .again { text-align: center; font-weight: 700; color: var(--seal-dk); margin: 6px 0 0; }
+#player .hgrp2 { font: 400 18px var(--font-display); color: var(--seal-dk); margin: 26px 0 8px; }
+#player .plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#player .plist li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 12px; background: #fbf4e2; border: 1px solid #d6bf92; }
+#player .plist .pl-note { font-size: 13px; color: var(--ink-soft); flex-basis: 100%; }
 .loading { text-align: center; color: var(--muted); padding: 120px 16px; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
 
@@ -220,28 +248,28 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       <img class="logo" src="/3qdc-vi/home/logo-3qdc.webp" alt="3Q Đại Chiến" width="203" height="152">
       <h1 id="ttl">Phiếu Bé Ngoan</h1>
       <button class="btn-out" id="out" type="button">Đổi tài khoản</button>
-      <p class="intro">Chúa Công muốn nhận quà gì thì ghi vào phiếu. Mỗi ngày gửi được một phiếu, quà về hòm thư trong game vào ngày hôm sau.</p>
-      <ul class="rules"><li><b>1 phiếu</b> mỗi tài khoản mỗi ngày</li><li>Mở phiếu mới lúc <b>00:00</b> giờ Việt Nam</li><li>Trả quà <b>ngày hôm sau</b></li></ul>
+      <p class="intro" id="intro"></p>
+      <ul class="rules" id="rules"></ul>
+      <div class="evmeta" id="evmeta" hidden></div>
       <div class="who"><span>Đang dùng <span class="email" id="me"></span></span></div>
     </section>
-    <div class="tabs" role="tablist" aria-label="Phiếu của tôi">
-      <button class="tab" type="button" role="tab" id="tab-gui" aria-controls="panel-gui" aria-selected="true">Gửi phiếu</button>
-      <button class="tab" type="button" role="tab" id="tab-ls" aria-controls="panel-ls" aria-selected="false" tabindex="-1">Lịch sử <span class="count" id="count">0</span></button>
-    </div>
-    <section class="tabpanel" role="tabpanel" id="panel-gui" aria-labelledby="tab-gui"><div id="area"></div></section>
-    <section class="tabpanel" role="tabpanel" id="panel-ls" aria-labelledby="tab-ls" tabindex="0" hidden><div class="hist" id="hist"></div></section>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Sự kiện của tôi"></div>
+    <div id="panels"></div>
   </div>
 </main>
 
 <script>
 (function () {
   "use strict";
-  var MAX = 10;
+  var MAX = 10, MAX_BYTES = 5 * 1024 * 1024, PIC_TYPES = ["image/jpeg", "image/png", "image/webp"];
   var ST = { cho: "Đang chờ", tra: "Đã trả", tu: "Từ chối" };
+  var ST_ANH = { cho: "Đang chờ", dat: "Đạt", khong: "Không đạt" };
+  var STAMP_ANH = { cho: "cho", dat: "tra", khong: "tu" };
   var QUOTES = ["Chúa Công ngoan ngoãn, quà sẽ về tận hòm thư.", "Mỗi ngày một phiếu, Chúa Công nhớ ghé thăm thiếp nhé.", "Trăng sáng đêm nay, quà của Chúa Công cũng sắp tới rồi."];
   var $ = function (s) { return document.querySelector(s); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
-  var me = null, draft = { acc: "", server: "S1", qua: [], ghiChu: "" }, giftText = "", errs = {}, justSent = false, sending = false;
+  // me = answer of /su-kien; S[eventId] = what the player is typing / doing in that event's tab
+  var me = null, S = {}, offset = 0, activeKey = null, reloading = false;
 
   function api(method, path, body) {
     return fetch("/api/phieu" + path, {
@@ -253,11 +281,31 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
   // "2026-10-15T10:12:00+07:00" → "15/10/2026 10:12"
   function fmt(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] + " " + m[4] + ":" + m[5] : esc(iso); }
+  function parts(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso || ""); return m ? { y: m[1], mo: m[2], d: m[3], h: m[4], mi: m[5] } : null; }
+  var hm = function (p) { return p.h + ":" + p.mi; };
+  // the clock of the site (Vietnam time from the server), not the phone's
+  function nowMs() { return Date.now() + offset; }
   function untilMidnight() {
-    var n = new Date(Date.now() + 7 * 3600e3), m = new Date(n); m.setUTCHours(24, 0, 0, 0);
+    var n = new Date(nowMs() + 7 * 3600e3), m = new Date(n); m.setUTCHours(24, 0, 0, 0);
     var s = Math.max(0, Math.floor((m - n) / 1000)), p = function (x) { return String(x).padStart(2, "0"); };
     return p(Math.floor(s / 3600)) + ":" + p(Math.floor((s % 3600) / 60)) + ":" + p(s % 60);
   }
+  // kind "start": time to opening; kind "end": time left
+  function cdText(iso, kind) {
+    var s = Math.floor((Date.parse(iso) - nowMs()) / 1000);
+    if (isNaN(s)) return "";
+    if (s <= 0) return kind === "start" ? "Đang mở…" : "Đã kết thúc";
+    var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    if (kind === "start") {
+      if (d >= 1) return "Còn " + d + " ngày " + h + " giờ";
+      if (s >= 3600) return "Còn " + h + " giờ " + m + " phút";
+      return "Còn " + m + " phút " + (s % 60) + " giây";
+    }
+    if (d >= 1) return "Còn " + d + " ngày";
+    if (s >= 3600) return "Còn " + Math.ceil(s / 3600) + " giờ";
+    return "Còn " + Math.max(1, Math.ceil(s / 60)) + " phút";
+  }
+  function cdSpan(iso, kind) { return '<span class="cd" data-cd="' + esc(iso) + '" data-kind="' + kind + '">' + esc(cdText(iso, kind)) + "</span>"; }
 
   // ---------- sign-in ----------
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -298,127 +346,337 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     api("POST", "/dang-nhap-thu", { email: $("#thu-email").value }).then(function (d) { if (d.ok) boot(); else loginError(d.error); });
   });
 
-  // ---------- the form ----------
-  function addGift() {
-    var v = giftText.trim();
-    if (!v || draft.qua.length >= MAX) return false;
-    draft.qua.push(v.slice(0, 80)); giftText = ""; delete errs.qua; return true;
+  // ---------- events ----------
+  function events() { return (me && me.suKien) || []; }
+  function servers() { return (me.servers || [{ id: "S1", name: "S1" }]).filter(function (s) { return !s.an; }); }
+  function srvName(id) { var s = (me.servers || []).filter(function (x) { return x.id === id; })[0]; return s ? s.name : id; }
+  function lastAcc() {
+    var a = "";
+    events().forEach(function (ev) { var l = ev.loai === "anh" ? (ev.phieu || (ev.lichSu || [])[0]) : (ev.lichSu || [])[0]; if (!a && l && l.acc) a = l.acc; });
+    return a;
+  }
+  function st(ev) {
+    if (!S[ev.id]) S[ev.id] = { draft: { acc: lastAcc(), server: servers()[0].id, qua: [], ghiChu: "" }, giftText: "", errs: {}, justSent: false, sending: false, file: null, preview: "", pct: -1 };
+    return S[ev.id];
+  }
+  function box(ev) { return $("#area-" + ev.id); }
+  var errOf = function (s, k) { return s.errs[k] ? '<div class="errmsg" role="alert">' + esc(s.errs[k]) + "</div>" : ""; };
+  var clearErr = function (s, el, k) { if (!s.errs[k]) return; delete s.errs[k]; var c = el.closest(".fld"); c.classList.remove("err"); var m = c.querySelector(".errmsg"); if (m) m.remove(); };
+  var serverOpts = function (s) { return servers().map(function (v) { return '<option value="' + esc(v.id) + '"' + (v.id === s.draft.server ? " selected" : "") + ">" + esc(v.name) + "</option>"; }).join(""); };
+  // same rule as the server: any letters, marks, spaces and symbols, at most 32 characters, no invisible characters
+  function checkAcc(s) {
+    var acc = s.draft.acc.normalize("NFC").replace(/\s+/g, " ").trim();
+    if (!acc) s.errs.acc = "Chúa Công chưa ghi tên nhân vật.";
+    else if (/\p{C}/u.test(acc) || Array.from(acc).length > 32) s.errs.acc = "Tên nhân vật tối đa 32 ký tự và không chứa ký tự ẩn.";
+    else s.draft.acc = acc;
+  }
+
+  // why the form is not there: not open yet / closed (with the dates)
+  function lockHtml(ev) {
+    if (ev.trangThai === "sap-mo") {
+      var p = parts(ev.moLuc);
+      return '<div class="lock"><h2>Sự kiện sắp diễn ra</h2><p>' + (p ? "Mở lúc <b>" + hm(p) + " · " + p.d + "/" + p.mo + "/" + p.y + "</b>" : "Chưa tới giờ mở") + "." +
+        (ev.loai === "phieu" ? " Khi tới giờ, ô gửi phiếu sẽ mở ngay tại đây." : " Khi tới giờ, bạn gửi ảnh ngay tại đây.") + "</p>" + (ev.moLuc ? cdSpan(ev.moLuc, "start") : "") + "</div>";
+    }
+    return '<div class="lock"><h2>Sự kiện đã đóng</h2><p>' + (ev.reason === "da-dong" && ev.dongLuc ? "Đã kết thúc lúc <b>" + fmt(ev.dongLuc) + "</b>." : "Sự kiện này hiện không nhận thêm.") + " Bạn vẫn xem lại được các lần đã gửi ở tab Lịch sử.</p></div>";
+  }
+
+  // ---------- ticket event (Phiếu Bé Ngoan and kin) ----------
+  function addGift(s) {
+    var v = s.giftText.trim();
+    if (!v || s.draft.qua.length >= MAX) return false;
+    s.draft.qua.push(v.slice(0, 80)); s.giftText = ""; delete s.errs.qua; return true;
   }
   // puts a past ticket's gifts back into the form (replacing what is there), so a regular ask needs no retyping
-  function reuseGifts(t) { draft.qua = t.qua.slice(0, MAX); giftText = ""; delete errs.qua; }
-  function renderArea() {
-    var a = $("#area");
-    if (me.homNay) {
-      a.innerHTML = '<div class="done">' + (justSent ? '<h2>Đã nhận phiếu của Chúa Công</h2><p>Quà sẽ về hòm thư trong game vào ngày mai.</p>' : '<h2>Hôm nay Chúa Công đã gửi phiếu</h2>') +
-        '<p>Phiếu mới mở lại lúc 00:00, còn <span class="clock" id="clock">' + untilMidnight() + '</span>.</p></div>';
+  function reuseGifts(ev, t) { var s = st(ev); s.draft.qua = t.qua.slice(0, MAX); s.giftText = ""; delete s.errs.qua; }
+  function renderTicket(ev) {
+    var a = box(ev), s = st(ev), d = s.draft;
+    if (ev.homNay) {
+      a.innerHTML = '<div class="done">' + (s.justSent ? '<h2>Đã nhận phiếu của Chúa Công</h2><p>Quà sẽ về hòm thư trong game vào ngày mai.</p>' : '<h2>Hôm nay Chúa Công đã gửi phiếu</h2>') +
+        '<p>Phiếu mới mở lại lúc 00:00, còn <span class="clock">' + untilMidnight() + '</span>.</p></div>';
       return;
     }
-    var last = me.lichSu && me.lichSu[0];
-    var d = draft, full = d.qua.length >= MAX, err =function (k) { return errs[k] ? '<div class="errmsg" role="alert">' + esc(errs[k]) + '</div>' : ""; };
+    if (!ev.open) { a.innerHTML = lockHtml(ev); return; }
+    var last = (ev.lichSu || [])[0], full = d.qua.length >= MAX;
     var chips = d.qua.map(function (g, i) {
       return '<span class="chip"><span class="n">' + (i + 1) + '</span><span class="t">' + esc(g) + '</span><button type="button" class="x" data-rm="' + i + '" aria-label="Bỏ ' + esc(g) + '">×</button></span>';
     }).join("");
-    var servers = (me.servers || [{ id: "S1", name: "S1" }]).filter(function (s) { return !s.an; }).map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === d.server ? " selected" : "") + ">" + esc(s.name) + "</option>"; }).join("");
-    a.innerHTML = '<form class="form" id="f" novalidate>' +
-      '<div class="fld' + (errs.acc ? " err" : "") + '"><label class="q" for="acc">Tên nhân vật trong game<span class="star">*</span></label>' +
-      '<input class="inp" type="text" id="acc" value="' + esc(d.acc) + '" placeholder="Ví dụ: Ngụy Tử Vân" maxlength="40" autocomplete="off">' +
-      '<p class="hint">Ghi đúng như trong game, có dấu được. Quà gửi vào nhân vật này.</p>' + err("acc") + "</div>" +
-      '<div class="fld' + (errs.server ? " err" : "") + '"><label class="q" for="srv">Server<span class="star">*</span></label><select class="inp" id="srv">' + servers + '</select>' +
-      '<p class="hint">Server có nhân vật nhận quà.</p>' + err("server") + "</div>" +
-      '<div class="fld wide' + (errs.qua ? " err" : "") + '"><label class="q" for="gift-in">Quà muốn nhận<span class="star">*</span></label>' +
-      (last ? '<button type="button" class="btn-reuse" id="reuse">↺ Dùng lại quà hôm trước</button>' : "") +
+    var p = "-" + ev.id;
+    a.innerHTML = '<form class="form" novalidate>' +
+      '<div class="fld' + (s.errs.acc ? " err" : "") + '"><label class="q" for="acc' + p + '">Tên nhân vật trong game<span class="star">*</span></label>' +
+      '<input class="inp" type="text" id="acc' + p + '" data-f="acc" value="' + esc(d.acc) + '" placeholder="Ví dụ: Ngụy Tử Vân" maxlength="40" autocomplete="off">' +
+      '<p class="hint">Ghi đúng như trong game, có dấu được. Quà gửi vào nhân vật này.</p>' + errOf(s, "acc") + "</div>" +
+      '<div class="fld' + (s.errs.server ? " err" : "") + '"><label class="q" for="srv' + p + '">Server<span class="star">*</span></label><select class="inp" id="srv' + p + '" data-f="srv">' + serverOpts(s) + '</select>' +
+      '<p class="hint">Server có nhân vật nhận quà.</p>' + errOf(s, "server") + "</div>" +
+      '<div class="fld wide' + (s.errs.qua ? " err" : "") + '"><label class="q" for="gift-in' + p + '">Quà muốn nhận<span class="star">*</span></label>' +
+      (last ? '<button type="button" class="btn-reuse" data-f="reuse">↺ Dùng lại quà hôm trước</button>' : "") +
       (chips ? '<div class="chips">' + chips + "</div>" : "") +
-      '<div class="addrow"><input class="inp" type="text" id="gift-in" value="' + esc(giftText) + '" placeholder="' + (full ? "Đã đủ " + MAX + " món" : "Gõ tên quà rồi Enter") + '" maxlength="80"' + (full ? " disabled" : "") + '>' +
-      '<button type="button" class="btn-add" id="add"' + (full ? " disabled" : "") + '>Thêm</button></div>' +
-      '<p class="hint">Mỗi món một lần thêm, không cần ghi số lượng. Tối đa ' + MAX + " món (" + d.qua.length + "/" + MAX + ").</p>" + err("qua") + "</div>" +
-      '<div class="fld wide' + (errs.ghiChu ? " err" : "") + '"><label class="q" for="note">Ghi chú</label><textarea class="inp" id="note" rows="2" maxlength="300" placeholder="Lời nhắn cho ban quản trị (không bắt buộc)">' + esc(d.ghiChu) + "</textarea>" + err("ghiChu") + "</div>" +
-      '<p class="form-err wide" id="form-err" role="alert"' + (errs._ ? "" : " hidden") + ">" + esc(errs._ || "") + "</p>" +
-      '<div class="actions wide"><button type="submit" class="send"' + (sending ? " disabled" : "") + ">" + (sending ? "Đang gửi…" : "Gửi phiếu") + '</button><button type="button" class="clear" id="clear">Xoá hết</button></div></form>';
-    var clearErr = function (el, k) { if (!errs[k]) return; delete errs[k]; var c = el.closest(".fld"); c.classList.remove("err"); var m = c.querySelector(".errmsg"); if (m) m.remove(); };
-    var addAndFocus = function () { if (addGift()) { renderArea(); var el = $("#gift-in"); if (el) el.focus(); } };
-    $("#acc").oninput = function (e) { d.acc = e.target.value; clearErr(e.target, "acc"); };
-    $("#srv").onchange = function (e) { d.server = e.target.value; };
-    $("#note").oninput = function (e) { d.ghiChu = e.target.value; clearErr(e.target, "ghiChu"); };
-    $("#gift-in").oninput = function (e) { giftText = e.target.value; clearErr(e.target, "qua"); };
-    $("#gift-in").onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); addAndFocus(); } };
-    $("#add").onclick = addAndFocus;
-    if (last) $("#reuse").onclick = function () { reuseGifts(last); renderArea(); $("#reuse").focus(); };
-    a.querySelectorAll("[data-rm]").forEach(function (b) { b.onclick = function () { d.qua.splice(+b.dataset.rm, 1); renderArea(); }; });
-    $("#clear").onclick = function () { draft = { acc: "", server: "S1", qua: [], ghiChu: "" }; giftText = ""; errs = {}; renderArea(); };
-    $("#f").onsubmit = function (ev) {
-      ev.preventDefault();
-      if (sending) return;
-      addGift(); // a gift still typed in the box counts
-      errs = {};
-      // same rule as the server: any letters, marks, spaces and symbols, at most 32 characters, no invisible characters
-      var acc = d.acc.normalize("NFC").replace(/\s+/g, " ").trim();
-      if (!acc) errs.acc = "Chúa Công chưa ghi tên nhân vật.";
-      else if (/\p{C}/u.test(acc) || Array.from(acc).length > 32) errs.acc = "Tên nhân vật tối đa 32 ký tự và không chứa ký tự ẩn.";
-      else d.acc = acc;
-      if (!d.qua.length) errs.qua = "Ghi ít nhất một món quà.";
-      if (Object.keys(errs).length) { renderArea(); var f = document.querySelector(".fld.err .inp"); if (f) f.focus(); return; }
-      sending = true; renderArea();
-      api("POST", "/gui", { acc: d.acc.trim(), server: d.server, qua: d.qua.slice(), ghiChu: d.ghiChu.trim() }).then(function (r) {
-        sending = false;
-        if (r._status === 201 || r._status === 409) { justSent = r._status === 201; draft.qua = []; draft.ghiChu = ""; return boot(); }
-        if (r._status === 401) return boot();
-        errs = {}; errs[r.field || "_"] = r.error || "Không gửi được phiếu. Thử lại sau ít phút.";
-        renderArea();
-      }, function () { sending = false; errs = { _: "Mất kết nối. Kiểm tra mạng rồi gửi lại." }; renderArea(); });
+      '<div class="addrow"><input class="inp" type="text" id="gift-in' + p + '" data-f="gift" value="' + esc(s.giftText) + '" placeholder="' + (full ? "Đã đủ " + MAX + " món" : "Gõ tên quà rồi Enter") + '" maxlength="80"' + (full ? " disabled" : "") + '>' +
+      '<button type="button" class="btn-add" data-f="add"' + (full ? " disabled" : "") + '>Thêm</button></div>' +
+      '<p class="hint">Mỗi món một lần thêm, không cần ghi số lượng. Tối đa ' + MAX + " món (" + d.qua.length + "/" + MAX + ").</p>" + errOf(s, "qua") + "</div>" +
+      '<div class="fld wide' + (s.errs.ghiChu ? " err" : "") + '"><label class="q" for="note' + p + '">Ghi chú</label><textarea class="inp" id="note' + p + '" data-f="note" rows="2" maxlength="300" placeholder="Lời nhắn cho ban quản trị (không bắt buộc)">' + esc(d.ghiChu) + "</textarea>" + errOf(s, "ghiChu") + "</div>" +
+      '<p class="form-err wide" role="alert"' + (s.errs._ ? "" : " hidden") + ">" + esc(s.errs._ || "") + "</p>" +
+      '<div class="actions wide"><button type="submit" class="send"' + (s.sending ? " disabled" : "") + ">" + (s.sending ? "Đang gửi…" : "Gửi phiếu") + '</button><button type="button" class="clear" data-f="clear">Xoá hết</button></div></form>';
+    var f = function (n) { return a.querySelector('[data-f="' + n + '"]'); };
+    var addAndFocus = function () { if (addGift(s)) { renderTicket(ev); var el = f("gift"); if (el) el.focus(); } };
+    f("acc").oninput = function (e) { d.acc = e.target.value; clearErr(s, e.target, "acc"); };
+    f("srv").onchange = function (e) { d.server = e.target.value; };
+    f("note").oninput = function (e) { d.ghiChu = e.target.value; clearErr(s, e.target, "ghiChu"); };
+    f("gift").oninput = function (e) { s.giftText = e.target.value; clearErr(s, e.target, "qua"); };
+    f("gift").onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); addAndFocus(); } };
+    f("add").onclick = addAndFocus;
+    if (last) f("reuse").onclick = function () { reuseGifts(ev, last); renderTicket(ev); f("reuse").focus(); };
+    a.querySelectorAll("[data-rm]").forEach(function (b) { b.onclick = function () { d.qua.splice(+b.dataset.rm, 1); renderTicket(ev); }; });
+    f("clear").onclick = function () { s.draft = { acc: "", server: servers()[0].id, qua: [], ghiChu: "" }; s.giftText = ""; s.errs = {}; renderTicket(ev); };
+    a.querySelector("form").onsubmit = function (e) {
+      e.preventDefault();
+      if (s.sending) return;
+      addGift(s); // a gift still typed in the box counts
+      s.errs = {}; checkAcc(s);
+      if (!d.qua.length) s.errs.qua = "Ghi ít nhất một món quà.";
+      if (Object.keys(s.errs).length) { renderTicket(ev); var x = box(ev).querySelector(".fld.err .inp"); if (x) x.focus(); return; }
+      s.sending = true; renderTicket(ev);
+      api("POST", "/gui", { suKien: ev.id, acc: d.acc.trim(), server: d.server, qua: d.qua.slice(), ghiChu: d.ghiChu.trim() }).then(function (r) {
+        s.sending = false;
+        if (r._status === 201 || r._status === 409) { s.justSent = r._status === 201; d.qua = []; d.ghiChu = ""; return boot(); }
+        if (r._status === 401 || r._status === 403) { s.errs = { _: r.error || "Không gửi được phiếu." }; return boot(); }
+        s.errs = {}; s.errs[r.field || "_"] = r.error || "Không gửi được phiếu. Thử lại sau ít phút.";
+        renderTicket(ev);
+      }, function () { s.sending = false; s.errs = { _: "Mất kết nối. Kiểm tra mạng rồi gửi lại." }; renderTicket(ev); });
     };
   }
 
-  function srvName(id) { var s = (me.servers || []).filter(function (x) { return x.id === id; })[0]; return s ? s.name : id; }
+  // ---------- picture event (Quà chia sẻ and kin) ----------
+  function dropPreview(s) { if (s.preview) URL.revokeObjectURL(s.preview); s.preview = ""; s.file = null; }
+  function sizeText(b) { return b >= 1048576 ? (b / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB"; }
+  // daily events (gioiHan "moi-ngay") take one picture per Vietnam date; without the field the server is still "mot-lan" (once per event)
+  function daily(ev) { return ev.gioiHan === "moi-ngay"; }
+  function today() { return new Date(nowMs() + 7 * 3600e3).toISOString().slice(0, 10); }
+  function picItems(ev) { return ev.lichSu && ev.lichSu.length ? ev.lichSu : (ev.phieu ? [ev.phieu] : []); }
+  // the item that decides what the tab shows: once per event = the one holding the place (or the last refused); daily = the newest one if it is from today
+  function curItem(ev) {
+    var all = picItems(ev), last = all[0] || null;
+    if (!daily(ev)) return ev.phieu || last;
+    return last && (last.luc || "").slice(0, 10) === today() ? last : null;
+  }
+  function historyList(ev) {
+    var all = picItems(ev); if (!all.length) return "";
+    return '<h3 class="hgrp2">Các lần đã gửi</h3><ul class="plist">' + all.map(function (t) {
+      return '<li><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + STAMP_ANH[t.st] + '">' + ST_ANH[t.st] + "</span>" + (t.phanHoi ? '<span class="pl-note">' + esc(t.phanHoi) + "</span>" : "") + "</li>";
+    }).join("") + "</ul>";
+  }
+  function statusHtml(ev) {
+    var p = curItem(ev); if (!p) return "";
+    var who = esc(p.serverTen || srvName(p.server));
+    var big = p.st === "cho" ? "Ảnh của Chúa Công đang chờ duyệt" : p.st === "dat" ? "Đạt rồi, chúc mừng Chúa Công" : "Ảnh lần trước chưa đạt";
+    var sub = p.st === "cho" ? "Người duyệt sẽ xem ảnh sớm nhất có thể. " + (daily(ev) ? "Chúa Công chờ kết quả ở đây nhé." : "Mỗi tài khoản chỉ gửi một ảnh nên Chúa Công chờ kết quả ở đây nhé.") + ""
+      : p.st === "dat" ? (ev.tenQua ? "<b>" + esc(ev.tenQua) + "</b> sẽ được phát cho nhân vật <b>" + esc(p.acc) + "</b> (" + who + ")." : "Quà sẽ được phát cho nhân vật <b>" + esc(p.acc) + "</b> (" + who + ").")
+      : "Chúa Công gửi lại một ảnh khác ở bên dưới được không?";
+    return '<article class="tk status"><div class="tk-top"><span class="tk-date">' + fmt(p.luc) + '</span><span class="stamp ' + STAMP_ANH[p.st] + '">' + ST_ANH[p.st] + "</span></div>" +
+      '<p class="big">' + big + "</p><div>" + sub + "</div>" +
+      '<div class="meta">Nhân vật ' + esc(p.acc) + " · " + who + "</div>" +
+      (p.phanHoi ? '<div class="reply">Phản hồi: ' + esc(p.phanHoi) + "</div>" : "") + "</article>";
+  }
+  function renderPhoto(ev) {
+    var a = box(ev), s = st(ev), d = s.draft, p = curItem(ev), holding = p && (p.st === "cho" || p.st === "dat");
+    if (holding) {
+      a.innerHTML = statusHtml(ev) + (daily(ev) ? '<p class="again">Hôm nay bạn đã gửi rồi, quay lại vào ngày mai nhé.</p>' : "") + historyList(ev);
+      return;
+    }
+    if (!ev.coTheGui || me.biChan) {
+      a.innerHTML = statusHtml(ev) + (ev.open ? '<div class="lock"><h2>Chưa gửi được</h2><p>' + (me.biChan ? "Tài khoản này không tham gia được sự kiện." : "Hiện chưa gửi được ảnh. Chúa Công thử lại sau nhé.") + "</p></div>" : lockHtml(ev)) + historyList(ev);
+      return;
+    }
+    var id = "-" + ev.id, resend = p && p.st === "khong";
+    a.innerHTML = statusHtml(ev) + '<form class="form" novalidate>' +
+      '<div class="fld' + (s.errs.acc ? " err" : "") + '"><label class="q" for="acc' + id + '">Tên nhân vật trong game<span class="star">*</span></label>' +
+      '<input class="inp" type="text" id="acc' + id + '" data-f="acc" value="' + esc(d.acc) + '" placeholder="Ví dụ: Ngụy Tử Vân" maxlength="40" autocomplete="off">' +
+      '<p class="hint">Ghi đúng như trong game, có dấu được. Quà phát vào nhân vật này.</p>' + errOf(s, "acc") + "</div>" +
+      '<div class="fld' + (s.errs.server ? " err" : "") + '"><label class="q" for="srv' + id + '">Server<span class="star">*</span></label><select class="inp" id="srv' + id + '" data-f="srv">' + serverOpts(s) + "</select>" +
+      '<p class="hint">Server có nhân vật nhận quà.</p>' + errOf(s, "server") + "</div>" +
+      '<div class="fld wide' + (s.errs.anh ? " err" : "") + '"><span class="q" id="anh-q' + id + '">' + (resend ? "Gửi lại ảnh khác" : "Ảnh đã chia sẻ") + '<span class="star">*</span></span>' +
+      '<div class="pick"><label class="btn-add">' + (s.file ? "Đổi ảnh" : "Chọn ảnh") + '<input type="file" data-f="file" accept="image/jpeg,image/png,image/webp" aria-labelledby="anh-q' + id + '"></label>' +
+      (s.file ? '<span class="fn">' + esc(s.file.name) + " · " + sizeText(s.file.size) + '</span><button type="button" class="clear" data-f="drop">Bỏ ảnh</button>' : "") + "</div>" +
+      (s.preview ? '<figure class="shot"><img src="' + esc(s.preview) + '" alt="Xem trước ảnh đã chọn"></figure>' : "") +
+      '<p class="hint">Chụp màn hình bài đã chia sẻ (Facebook, Zalo hoặc nhóm). Ảnh JPG, PNG hoặc WebP, tối đa 5 MB.</p>' + errOf(s, "anh") + "</div>" +
+      '<p class="form-err wide" role="alert"' + (s.errs._ ? "" : " hidden") + ">" + esc(s.errs._ || "") + "</p>" +
+      (s.sending ? '<div class="wide"><progress data-f="pct" max="100"' + (s.pct >= 0 ? ' value="' + s.pct + '"' : "") + ' aria-label="Đang tải ảnh lên"></progress></div>' : "") +
+      '<div class="actions wide"><button type="submit" class="send"' + (s.sending ? " disabled" : "") + ">" + (s.sending ? "Đang gửi…" : resend ? "Gửi lại ảnh" : "Gửi ảnh") + "</button></div></form>" + historyList(ev);
+    var f = function (n) { return a.querySelector('[data-f="' + n + '"]'); };
+    f("acc").oninput = function (e) { d.acc = e.target.value; clearErr(s, e.target, "acc"); };
+    f("srv").onchange = function (e) { d.server = e.target.value; };
+    f("file").onchange = function (e) {
+      var file = e.target.files && e.target.files[0]; if (!file) return;
+      dropPreview(s); delete s.errs.anh; delete s.errs._;
+      if (PIC_TYPES.indexOf(file.type) < 0) s.errs.anh = "Chỉ nhận ảnh JPG, PNG hoặc WebP.";
+      else if (file.size > MAX_BYTES) s.errs.anh = "Ảnh này nặng " + sizeText(file.size) + ", tối đa 5 MB. Chúa Công chọn ảnh nhẹ hơn nhé.";
+      else if (!file.size) s.errs.anh = "Ảnh bị trống, Chúa Công chọn ảnh khác nhé.";
+      else { s.file = file; s.preview = URL.createObjectURL(file); }
+      renderPhoto(ev);
+      var nf = box(ev).querySelector('[data-f="file"]'); if (nf) nf.focus();
+    };
+    if (s.file) f("drop").onclick = function () { dropPreview(s); renderPhoto(ev); box(ev).querySelector('[data-f="file"]').focus(); };
+    a.querySelector("form").onsubmit = function (e) {
+      e.preventDefault();
+      if (s.sending) return;
+      s.errs = {}; checkAcc(s);
+      if (!s.file) s.errs.anh = "Chúa Công chưa chọn ảnh.";
+      if (Object.keys(s.errs).length) { renderPhoto(ev); var x = box(ev).querySelector(".fld.err .inp, .fld.err input"); if (x) x.focus(); return; }
+      s.sending = true; s.pct = 0; renderPhoto(ev);
+      sendPicture(ev, s);
+    };
+  }
+  function sendPicture(ev, s) {
+    var x = new XMLHttpRequest();
+    x.open("POST", "/api/phieu/chia-se?su-kien=" + encodeURIComponent(ev.id) + "&acc=" + encodeURIComponent(s.draft.acc.trim()) + "&server=" + encodeURIComponent(s.draft.server));
+    x.withCredentials = true; x.setRequestHeader("Content-Type", s.file.type);
+    x.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      var el = box(ev) && box(ev).querySelector('[data-f="pct"]'); if (el) el.value = Math.round(e.loaded * 100 / e.total);
+    };
+    var fail = function (msg, field) { s.sending = false; s.errs = {}; s.errs[field || "_"] = msg; renderPhoto(ev); };
+    x.onerror = function () { fail("Mất kết nối. Kiểm tra mạng rồi gửi lại."); };
+    x.ontimeout = x.onerror;
+    x.onload = function () {
+      var r = {}; try { r = JSON.parse(x.responseText); } catch (_) { /* not JSON */ }
+      s.sending = false;
+      if (x.status === 201 || (x.status === 409 && r.item)) { dropPreview(s); s.errs = {}; return boot(); }
+      if (x.status === 401) return boot();
+      var field = r.field === "acc" || r.field === "server" ? r.field : "_";
+      fail(r.error || "Không gửi được ảnh. Thử lại sau ít phút.", field);
+    };
+    x.send(s.file);
+  }
 
+  function renderEvent(ev) { if (ev.loai === "anh") renderPhoto(ev); else renderTicket(ev); }
+
+  // ---------- history (all events, newest first inside each) ----------
+  function histItems(ev) { return ev.loai === "anh" ? picItems(ev) : (ev.lichSu || []); }
   function renderHist() {
-    var list = me.lichSu || [];
-    $("#count").textContent = list.length;
-    $("#hist").innerHTML = list.length ? list.map(function (t, i) {
-      return '<article class="tk"><div class="tk-top"><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + esc(t.st) + '">' + (ST[t.st] || "") + "</span></div>" +
-        "<ul>" + t.qua.map(function (g) { return "<li>" + esc(g) + "</li>"; }).join("") + "</ul>" +
-        '<div class="meta">Nhân vật ' + esc(t.acc) + " · " + esc(srvName(t.server)) + (t.ghiChu ? " · Ghi chú: " + esc(t.ghiChu) : "") + "</div>" +
-        (t.phanHoi ? '<div class="reply">Phản hồi: ' + esc(t.phanHoi) + "</div>" : "") +
-        // only while today's ticket is still open: copy these gifts into the form and jump to it
-        (me.homNay ? "" : '<button type="button" class="btn-reuse" data-reuse="' + i + '">↺ Dùng lại quà này</button>') + "</article>";
-    }).join("") : '<p class="empty">Chưa có phiếu nào. Phiếu đầu tiên sẽ hiện ở đây.</p>';
-    $("#hist").querySelectorAll("[data-reuse]").forEach(function (b) {
-      b.onclick = function () { reuseGifts(list[+b.dataset.reuse]); renderArea(); showTab("gui", true); };
+    var evs = events(), total = 0, multi = evs.length > 1;
+    var html = evs.map(function (ev) {
+      var list = histItems(ev); total += list.length;
+      if (!list.length) return "";
+      var body = list.map(function (t, i) {
+        if (ev.loai === "anh") {
+          return '<article class="tk"><div class="tk-top"><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + STAMP_ANH[t.st] + '">' + ST_ANH[t.st] + "</span></div>" +
+            '<div class="meta">Nhân vật ' + esc(t.acc) + " · " + esc(t.serverTen || srvName(t.server)) + " · Ảnh chia sẻ</div>" +
+            (t.phanHoi ? '<div class="reply">Phản hồi: ' + esc(t.phanHoi) + "</div>" : "") + "</article>";
+        }
+        return '<article class="tk"><div class="tk-top"><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + esc(t.st) + '">' + (ST[t.st] || "") + "</span></div>" +
+          "<ul>" + t.qua.map(function (g) { return "<li>" + esc(g) + "</li>"; }).join("") + "</ul>" +
+          '<div class="meta">Nhân vật ' + esc(t.acc) + " · " + esc(srvName(t.server)) + (t.ghiChu ? " · Ghi chú: " + esc(t.ghiChu) : "") + "</div>" +
+          (t.phanHoi ? '<div class="reply">Phản hồi: ' + esc(t.phanHoi) + "</div>" : "") +
+          // only while the event still takes a ticket today: copy these gifts into the form and jump to it
+          (ev.open && !ev.homNay ? '<button type="button" class="btn-reuse" data-reuse="' + esc(ev.id) + ":" + i + '">↺ Dùng lại quà này</button>' : "") + "</article>";
+      }).join("");
+      return (multi ? '<h2 class="hgrp">' + esc(ev.ten) + "</h2>" : "") + body;
+    }).join("");
+    $("#count").textContent = total;
+    var h = $("#hist");
+    h.innerHTML = html || '<p class="empty">Chưa có phiếu nào. Phiếu đầu tiên sẽ hiện ở đây.</p>';
+    h.querySelectorAll("[data-reuse]").forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.reuse.split(":"), ev = events().filter(function (e) { return e.id === k[0]; })[0];
+        reuseGifts(ev, histItems(ev)[+k[1]]); renderTicket(ev); showTab(ev.id, true);
+      };
     });
   }
 
-  // tabs: click, or arrow keys / Home / End while a tab has focus
-  var TABS = ["gui", "ls"];
-  function showTab(name, focus) {
-    TABS.forEach(function (n) {
-      var t = $("#tab-" + n), on = n === name;
-      t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; $("#panel-" + n).hidden = !on;
+  // ---------- head: title, house rules and schedule of the event being looked at ----------
+  var RULES_PHIEU = ["<b>1 phiếu</b> mỗi tài khoản mỗi ngày", "Mở phiếu mới lúc <b>00:00</b> giờ Việt Nam", "Trả quà <b>ngày hôm sau</b>"];
+  var RULES_ANH = ["<b>1 ảnh</b> mỗi tài khoản Gmail", "<b>1 lần</b> cho mỗi nhân vật (cùng server)", "Ảnh được người duyệt xem <b>bằng tay</b>"];
+  var RULES_ANH_NGAY = ["<b>1 ảnh</b> mỗi tài khoản Gmail <b>mỗi ngày</b>", "<b>1 lần mỗi ngày</b> cho mỗi nhân vật (cùng server)", "Ảnh được người duyệt xem <b>bằng tay</b>"];
+  function timeLine(ev, alone) {
+    var p = parts(ev.moLuc), q = parts(ev.dongLuc);
+    if (ev.trangThai === "sap-mo") return '<span class="tm">Mở lúc ' + (p ? hm(p) + " · " + p.d + "/" + p.mo + "/" + p.y : "") + "</span>" + (ev.moLuc ? cdSpan(ev.moLuc, "start") : "") +
+      (q ? "<span>Kết thúc " + hm(q) + " · " + q.d + "/" + q.mo + "/" + q.y + "</span>" : "");
+    if (ev.trangThai === "da-dong") return '<span class="tm">' + (ev.reason === "da-dong" && q ? "Đã kết thúc lúc " + hm(q) + " · " + q.d + "/" + q.mo + "/" + q.y : "Sự kiện đã đóng") + "</span>";
+    if (!p && !q) return alone ? "" : "<span>Đang diễn ra, chưa có ngày kết thúc</span>";
+    if (!q) return "<span>Đang diễn ra, chưa có ngày kết thúc</span>" + '<span class="gift">Từ ' + hm(p) + " " + p.d + "/" + p.mo + "/" + p.y + "</span>";
+    var from = p ? hm(p) + " " + p.d + "/" + p.mo + (p.y !== q.y ? "/" + p.y : "") + " – " : "đến ";
+    return '<span class="tm">Thời gian: ' + from + hm(q) + " " + q.d + "/" + q.mo + "/" + q.y + "</span>" + cdSpan(ev.dongLuc, "end");
+  }
+  function setHead(ev) {
+    var evs = events(), alone = evs.length === 1;
+    $("#ttl").textContent = alone ? evs[0].ten : "Sự kiện 3Q Đại Chiến";
+    document.title = $("#ttl").textContent + " · 3Q Đại Chiến";
+    if (!ev) { $("#intro").hidden = true; $("#rules").hidden = true; $("#evmeta").hidden = true; return; }
+    var anh = ev.loai === "anh";
+    $("#intro").hidden = false;
+    $("#intro").textContent = ev.loiDan || (anh ? "Chia sẻ 3Q Đại Chiến cho bạn bè rồi gửi ảnh chụp lại, người duyệt xem ảnh xong thì quà được phát cho nhân vật của Chúa Công." : "Chúa Công muốn nhận quà gì thì ghi vào phiếu. Mỗi ngày gửi được một phiếu, quà về hòm thư trong game vào ngày hôm sau.");
+    $("#rules").hidden = false;
+    $("#rules").innerHTML = (anh ? (daily(ev) ? RULES_ANH_NGAY : RULES_ANH) : RULES_PHIEU).map(function (r) { return "<li>" + r + "</li>"; }).join("");
+    var m = timeLine(ev, alone) + (ev.tenQua ? '<span class="gift">Quà: <b>' + esc(ev.tenQua) + "</b></span>" : "");
+    $("#evmeta").innerHTML = m; $("#evmeta").hidden = !m;
+  }
+
+  // ---------- tabs: one per event + history; click, or arrow keys / Home / End while a tab has focus ----------
+  var keys = [];
+  function showTab(key, focus) {
+    activeKey = key;
+    keys.forEach(function (k) {
+      var t = $("#tab-" + k), on = k === key;
+      t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; $("#panel-" + k).hidden = !on;
       if (on && focus) t.focus();
     });
+    var ev = events().filter(function (e) { return e.id === key; })[0];
+    if (ev) setHead(ev);
   }
-  TABS.forEach(function (n, i) {
-    var t = $("#tab-" + n);
-    t.onclick = function () { showTab(n); };
-    t.onkeydown = function (e) {
-      var k = e.key, j = k === "ArrowRight" ? i + 1 : k === "ArrowLeft" ? i - 1 : k === "Home" ? 0 : k === "End" ? TABS.length - 1 : null;
-      if (j === null) return;
-      e.preventDefault(); showTab(TABS[(j + TABS.length) % TABS.length], true);
-    };
-  });
+  function buildTabs() {
+    var evs = events(), alone = evs.length === 1;
+    keys = evs.map(function (e) { return e.id; });
+    if (!evs.length) { $("#tabs").hidden = true; $("#tabs").innerHTML = ""; $("#panels").innerHTML = '<section class="tabpanel"><p class="empty">Hiện chưa có sự kiện, quay lại sau nhé.</p></section>'; return; }
+    keys.push("ls");
+    $("#tabs").hidden = false;
+    $("#tabs").innerHTML = evs.map(function (e) {
+      var label = alone ? (e.loai === "anh" ? "Gửi ảnh" : "Gửi phiếu") : esc(e.ten);
+      return '<button class="tab" type="button" role="tab" id="tab-' + esc(e.id) + '" aria-controls="panel-' + esc(e.id) + '" aria-selected="false" tabindex="-1">' + label + (e.trangThai === "sap-mo" ? ' <span class="count soon">Sắp mở</span>' : "") + "</button>";
+    }).join("") + '<button class="tab" type="button" role="tab" id="tab-ls" aria-controls="panel-ls" aria-selected="false" tabindex="-1">Lịch sử <span class="count" id="count">0</span></button>';
+    $("#panels").innerHTML = evs.map(function (e) {
+      return '<section class="tabpanel" role="tabpanel" id="panel-' + esc(e.id) + '" aria-labelledby="tab-' + esc(e.id) + '" hidden><div id="area-' + esc(e.id) + '"></div></section>';
+    }).join("") + '<section class="tabpanel" role="tabpanel" id="panel-ls" aria-labelledby="tab-ls" tabindex="0" hidden><div class="hist" id="hist"></div></section>';
+    keys.forEach(function (k, i) {
+      var t = $("#tab-" + k);
+      t.onclick = function () { showTab(k); };
+      t.onkeydown = function (e) {
+        var c = e.key, j = c === "ArrowRight" ? i + 1 : c === "ArrowLeft" ? i - 1 : c === "Home" ? 0 : c === "End" ? keys.length - 1 : null;
+        if (j === null) return;
+        e.preventDefault(); showTab(keys[(j + keys.length) % keys.length], true);
+      };
+    });
+  }
 
   function showPlayer() {
     $("#loading").hidden = true; $("#login").hidden = true; $("#player").hidden = false;
     $("#me").textContent = me.email;
-    if (!draft.acc && me.lichSu && me.lichSu[0]) draft.acc = me.lichSu[0].acc; // the account they used last time
-    renderArea(); renderHist();
+    var t = Date.parse(me.bayGio); offset = isNaN(t) ? 0 : t - Date.now();
+    buildTabs();
+    if (!events().length) { setHead(null); return; }
+    events().forEach(renderEvent);
+    renderHist();
+    showTab(keys.indexOf(activeKey) >= 0 ? activeKey : keys[0]);
   }
-  $("#out").onclick = function () { api("POST", "/dang-xuat", {}).then(function () { justSent = false; boot(); }); };
+  $("#out").onclick = function () { api("POST", "/dang-xuat", {}).then(function () { S = {}; activeKey = null; boot(); }); };
 
   function boot() {
-    return api("GET", "/toi").then(function (d) {
-      if (d.dangNhap) { me = d; showPlayer(); } else { me = null; showLogin(d); }
+    return api("GET", "/su-kien").then(function (d) {
+      if (d.dangNhap && d.suKien) { me = d; showPlayer(); return; }
+      me = null;
+      return api("GET", "/toi").then(function (t) { showLogin(t); });
     }, function () { $("#loading").textContent = "Không tải được trang. Kiểm tra mạng rồi tải lại."; });
   }
-  setInterval(function () { var c = $("#clock"); if (c) c.textContent = untilMidnight(); }, 1000);
+  // one-second tick: midnight clock, countdowns; when a countdown reaches zero the events are fetched again (the form opens or closes)
+  setInterval(function () {
+    if (!me) return;
+    var c = document.querySelectorAll(".clock"); for (var i = 0; i < c.length; i++) c[i].textContent = untilMidnight();
+    var hit = false;
+    document.querySelectorAll("[data-cd]").forEach(function (el) {
+      var tx = cdText(el.dataset.cd, el.dataset.kind); if (el.textContent !== tx) el.textContent = tx;
+      if (Date.parse(el.dataset.cd) - nowMs() <= 0) hit = true;
+    });
+    if (hit && !reloading) { reloading = true; setTimeout(function () { boot().then(function () { reloading = false; }, function () { reloading = false; }); }, 1500); }
+  }, 1000);
   boot();
 })();
 </script>
