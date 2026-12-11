@@ -60,8 +60,14 @@ export const eventOf = (t) => t.suKien || TICKET_EVENT;
 const newId = () => Date.now().toString(36) + randomBytes(3).toString('hex');
 
 // What the player sees of their own ticket (no internal fields).
-// `code` = the event's current code: given only on a ticket that was given (st 'tra') in an event that has one.
-export const playerView = (t, code = '') => ({ id: t.id, luc: t.luc, ngay: t.ngay, acc: t.acc, server: t.server, qua: t.qua, ghiChu: t.ghiChu, st: t.st, phanHoi: t.phanHoi, ...(t.st === 'tra' && code ? { code } : {}) });
+// `code` = the code written on the ticket when it was given (st 'tra'); never the event's current code.
+export const playerView = (t) => ({ id: t.id, luc: t.luc, ngay: t.ngay, acc: t.acc, server: t.server, qua: t.qua, ghiChu: t.ghiChu, st: t.st, phanHoi: t.phanHoi, ...(t.st === 'tra' && t.code ? { code: t.code } : {}) });
+
+// A ticket that is given gets the event's code of that moment written on it (nothing when the event has none); in any other state it carries no code.
+async function writeCode(t) {
+  const ev = t.st === 'tra' ? await getEvent(eventOf(t)) : null;
+  if (ev && ev.code) t.code = ev.code; else delete t.code;
+}
 
 // Adds a ticket of an event unless this email already has one in that event today (`gioiHan` 'moi-ngay', the usual) or at all ('mot-lan').
 // Fields must already be checked. → { ok, item } | { already, item }
@@ -128,6 +134,7 @@ export function setStatus(id, st, phanHoi, username, truoc = '') {
     t.phanHoi = st === 'cho' ? '' : phanHoi;
     t.xuLyBoi = st === 'cho' ? '' : username;
     t.xuLyLuc = st === 'cho' ? '' : siteNowSeconds();
+    await writeCode(t);
     return { save: true, value: t };
   });
 }
@@ -143,7 +150,22 @@ export function answerPhieu(id, st, phanHoi, username) {
     t.phanHoi = phanHoi;
     t.xuLyBoi = username;
     t.xuLyLuc = siteNowSeconds();
+    await writeCode(t);
     return { save: true, value: { item: t } };
+  });
+}
+
+// Writes `code` on the tickets of event `suKien` that were given today (Vietnam time, by the moment they were given); `dry` only counts. → how many
+export function applyCodeToday(suKien, code, now = Date.now(), dry = false) {
+  return exclusive(async (items) => {
+    const today = dayOf(now);
+    let n = 0;
+    for (const t of items) {
+      if (eventOf(t) !== suKien || t.st !== 'tra' || String(t.xuLyLuc).slice(0, 10) !== today) continue;
+      if (!dry) t.code = code;
+      n++;
+    }
+    return { save: n > 0 && !dry, value: n };
   });
 }
 
@@ -239,10 +261,10 @@ export const csvTime = (iso) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso) ? `$
 // `page` ({ offset, limit }, optional) writes only that part of the rows; `rows` is always the number of tickets in the filter.
 export async function phieuCsv(filter, now = Date.now(), page = {}) {
   const { items } = await listPhieu(filter, now);
-  const lines = ['Thời gian,Gmail,Nhân vật trong game,Server,Quà muốn nhận,Ghi chú,Trạng thái,Phản hồi,Người xử lý'];
+  const lines = ['Thời gian,Gmail,Nhân vật trong game,Server,Quà muốn nhận,Ghi chú,Trạng thái,Phản hồi,Người xử lý,Code'];
   const oldestFirst = items.slice().reverse();
   for (const t of page.limit ? oldestFirst.slice(page.offset || 0, (page.offset || 0) + page.limit) : oldestFirst) {
-    lines.push([csvTime(t.luc), t.email, t.acc, t.serverTen, t.qua.join('\n'), t.ghiChu, STATES[t.st] || t.st, t.phanHoi, t.xuLyBoi].map(csvCell).join(','));
+    lines.push([csvTime(t.luc), t.email, t.acc, t.serverTen, t.qua.join('\n'), t.ghiChu, STATES[t.st] || t.st, t.phanHoi, t.xuLyBoi, t.code || ''].map(csvCell).join(','));
   }
   return { text: String.fromCharCode(0xfeff) + lines.join('\r\n') + '\r\n', rows: items.length };
 }

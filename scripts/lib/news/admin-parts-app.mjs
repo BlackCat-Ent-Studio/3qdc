@@ -64,7 +64,7 @@ ${d.items.map((t) => {
 ${full ? `<small class="pt-mail">${P.mail}<span>${esc(t.email)}</span></small>` : `<small class="sh-mono">Mã ${esc(t.id)}</small>`}<small class="sh-num">Gửi ${fmtTime(t.luc)}</small></td>
 <td><ul class="pt-gifts">${t.qua.map((q) => `<li>${esc(q)}</li>`).join('')}</ul></td>
 <td><div class="pt-note">${t.ghiChu ? esc(t.ghiChu) : '<span class="sh-faint">Không có</span>'}</div></td>
-<td><span class="sh-badge dot ${st[1]}">${st[0]}</span>${t.xuLyBoi ? `<span class="pt-by">${esc(t.xuLyBoi)}<br>${fmtTime(t.xuLyLuc)}</span>` : ''}</td>
+<td><span class="sh-badge dot ${st[1]}">${st[0]}</span>${t.xuLyBoi ? `<span class="pt-by">${esc(t.xuLyBoi)}<br>${fmtTime(t.xuLyLuc)}</span>` : ''}${t.st === 'tra' && t.code ? `<span class="pt-by">Code: <b>${esc(t.code)}</b></span>` : ''}</td>
 <td><div class="pt-handle">${t.st === 'cho'
     ? `<label class="sh-sr" for="rep-${esc(t.id)}">Phản hồi cho ${esc(t.acc)}</label><input class="sh-input" id="rep-${esc(t.id)}" maxlength="160" placeholder="Phản hồi cho người chơi (không bắt buộc)" data-reply="${esc(t.id)}">
 <div class="pt-acts"><button type="button" class="sh-btn sh-btn-primary sh-btn-sm" data-set="tra" data-id="${esc(t.id)}">${I.check} Đã trả</button><button type="button" class="sh-btn sh-btn-ghost sh-btn-sm sh-danger" data-set="tu" data-id="${esc(t.id)}">Từ chối</button></div>`

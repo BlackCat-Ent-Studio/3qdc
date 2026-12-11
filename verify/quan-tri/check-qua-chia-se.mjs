@@ -267,27 +267,73 @@ try {
   assert.ok(text(await aget(QL, '/csv?st=all')).includes(emailOf('a2')), 'st=all lists every picture');
   ok('email and CSV: a reviewer sees no email anywhere and has no CSV; a manager sees email and block state, CSV (BOM, formula guard, accepted only by default)');
 
-  // ---------- the gift code of the event ----------
+  // ---------- the gift code of the event: written on the picture when it is accepted ----------
   const CODE = `KT-${TAG}-ABC`;
   const evOf = async (k) => (json(await request({ host: HOST_PLAYER, path: '/api/phieu/su-kien', headers: k ? { Cookie: await player(k) } : {} })).suKien || []).find((e) => e.id === 'qua-chia-se');
   const noCode = (o) => assert.ok(!JSON.stringify(o).includes('KT-' + TAG + '-'), 'the code is not in this answer');
+  const applyPath = '/qua-chia-se/ap-code-hom-nay';
   for (const bad of ['x'.repeat(65), 'a\nb', 'a\u200bb', 123]) { r = await settingsPut({ code: bad }); expect(r, 400, `bad code ${JSON.stringify(bad).slice(0, 20)}`); assert.equal(json(r).field, 'code'); }
   expect(await epost(DUYET, '/qua-chia-se', { code: 'x' }), 403, 'a reviewer cannot set the code');
   r = await settingsPut({ code: `  ${CODE}  ` }); expect(r, 200, 'set the code'); assert.equal(json(r).caiDat.code, CODE, 'the code is trimmed');
   assert.ok(json(await eget(DUYET)).items.find((e) => e.id === 'qua-chia-se').code === CODE, 'the editor sees the code');
   noCode(await evOf(null)); noCode(await evOf('b2')); noCode(await info());
+  // a3 was accepted before the event had a code: nothing was written on it, and the event's code is never lent to it
   const mineA3 = await evOf('a3');
   assert.equal(mineA3.code, undefined, 'the event itself carries no code');
-  assert.equal(mineA3.phieu.st, 'dat'); assert.equal(mineA3.phieu.code, CODE, 'approved: the player sees the code'); assert.equal(mineA3.lichSu[0].code, CODE);
-  assert.equal((await info('a3')).phieu.code, CODE, 'also in the single-event answer');
+  assert.equal(mineA3.phieu.st, 'dat'); assert.ok(!('code' in mineA3.phieu) && !('code' in mineA3.lichSu[0]), 'accepted before the code existed: no code on it');
+  assert.ok(!('code' in (await info('a3')).phieu), 'also in the single-event answer');
   const waiting = await evOf('a2'); assert.equal(waiting.phieu.st, 'cho'); noCode(waiting);
   const refused = await evOf('a1'); assert.equal(refused.lichSu.find((t) => t.st === 'khong').code, undefined);
   noCode(refused.lichSu.filter((t) => t.st !== 'dat'));
-  r = await settingsPut({ code: `${CODE}-2` }); expect(r, 200, 'change the code');
-  assert.equal((await evOf('a3')).phieu.code, `${CODE}-2`, 'an approved player sees the new code');
+  // accepted now: the code of this moment is written on the picture
+  const c1 = await send201('c1', `KT ${TAG} Cee1`);
+  noCode(await evOf('c1')); noCode(await info('c1'));
+  expect(await apost(QL, `/${c1.id}`, { st: 'dat' }), 200, 'accept c1 with code A');
+  assert.equal((await evOf('c1')).phieu.code, CODE, 'accepted: the player sees the code of that moment'); assert.equal((await evOf('c1')).lichSu[0].code, CODE);
+  assert.equal((await info('c1')).phieu.code, CODE, 'also in the single-event answer');
+  assert.equal(json(await aget(QL, '?st=all')).items.find((t) => t.id === c1.id).code, CODE, 'the review card shows the stored code');
+  assert.equal(json(await aget(DUYET, '?st=all')).items.find((t) => t.id === c1.id).code, CODE, 'a reviewer sees it too');
+  assert.ok(text(await aget(QL, '/csv?st=all')).includes(CODE), 'the CSV has the stored code');
+  // the event's code changes: the earlier player keeps A, the next one gets B
+  r = await settingsPut({ code: `${CODE}-2` }); expect(r, 200, 'change the code to B');
+  assert.equal((await evOf('c1')).phieu.code, CODE, 'a changed event code does not reach a picture accepted earlier');
+  assert.ok(!('code' in (await evOf('a3')).phieu), 'nor one accepted without a code');
+  const c2 = await send201('c2', `KT ${TAG} Cee2`);
+  expect(await apost(QL, `/${c2.id}`, { st: 'dat' }), 200, 'accept c2 with code B');
+  assert.equal((await evOf('c2')).phieu.code, `${CODE}-2`, 'a new acceptance gets the new code');
+  // back to waiting clears the code; accepting again writes the code of that moment
+  expect(await apost(QL, `/${c2.id}`, { st: 'cho' }), 200, 'c2 back to waiting');
+  assert.ok(!('code' in (await evOf('c2')).phieu) && json(await aget(QL, '?st=all')).items.find((t) => t.id === c2.id).code === undefined, 'waiting again: no code');
+  r = await settingsPut({ code: `${CODE}-3` }); expect(r, 200, 'change the code to C');
+  expect(await apost(QL, `/${c2.id}`, { st: 'dat' }), 200, 'accept c2 again');
+  assert.equal((await evOf('c2')).phieu.code, `${CODE}-3`, 'accepted again: the code of the second moment');
+  expect(await apost(QL, `/${c2.id}`, { st: 'khong', phanHoi: 'Ảnh khác' }), 200, 'refuse c2');
+  assert.ok(!('code' in (await evOf('c2')).lichSu[0]), 'refused: no code');
+  expect(await apost(QL, `/${c2.id}`, { st: 'dat' }), 200, 'accept c2 a third time');
+  // today's accepted pictures take the current code on request (manager only; the answer is the count)
+  expect(await epost(DUYET, `/qua-chia-se/ap-code-hom-nay`), 403, 'a reviewer cannot apply the code');
+  expect(await request({ path: EV + '/qua-chia-se/ap-code-hom-nay', headers: { Cookie: admins[DUYET] } }), 403, 'nor count it');
+  expect(await epost('thu-bientap', `/qua-chia-se/ap-code-hom-nay`), 403, 'an editor of news cannot');
+  expect(await epost(QL, `/khong-co-su-kien/ap-code-hom-nay`), 404, 'unknown event');
+  const today = (await eget(QL)) && json(await eget(QL)).bayGio.slice(0, 10);
+  const acceptedToday = json(await aget(QL, '?st=dat')).items.filter((t) => String(t.xuLyLuc).slice(0, 10) === today).length;
+  assert.ok(acceptedToday >= 3, 'a3, c1 and c2 were accepted today');
+  r = await request({ path: EV + '/qua-chia-se/ap-code-hom-nay', headers: { Cookie: admins[QL] } });
+  expect(r, 200, 'count first'); assert.equal(json(r).soLuong, acceptedToday); assert.equal((await evOf('c1')).phieu.code, CODE, 'counting changes nothing');
+  r = await epost(QL, `/qua-chia-se/ap-code-hom-nay`);
+  expect(r, 200, 'apply'); assert.deepEqual(Object.keys(json(r)), ['soLuong']); assert.equal(json(r).soLuong, acceptedToday);
+  assert.equal((await evOf('c1')).phieu.code, `${CODE}-3`, 'applied to c1'); assert.equal((await evOf('a3')).phieu.code, `${CODE}-3`, 'and to a3, accepted today without a code');
+  assert.ok(!('code' in (await evOf('a2')).phieu), 'a waiting picture gets nothing');
+  const audit = JSON.stringify(json(await request({ path: `${API}/nhat-ky`, headers: { Cookie: admins['thu-chu'] } })));
+  assert.ok(!audit.includes(`${CODE}-3`), 'the record of work never holds the code');
+  // an event without a code: nothing to apply, and a picture accepted then carries no code
   r = await settingsPut({ code: '' }); expect(r, 200, 'no code');
-  assert.ok(!('code' in (await evOf('a3')).phieu) && !('code' in (await evOf('a3')).lichSu[0]), 'an event without a code has no code field');
-  ok('gift code: validated and manager-only; never in the public event, a waiting or refused picture, or for a visitor; an approved player gets it, a changed code reaches them, no code = no field');
+  expect(await epost(QL, `/qua-chia-se/ap-code-hom-nay`), 400, 'nothing to apply when the event has no code');
+  assert.equal((await evOf('c1')).phieu.code, `${CODE}-3`, 'taking the code off the event leaves the written ones');
+  const c3 = await send201('c3', `KT ${TAG} Cee3`);
+  expect(await apost(QL, `/${c3.id}`, { st: 'dat' }), 200, 'accept c3 with no code');
+  assert.ok(!('code' in (await evOf('c3')).phieu), 'an event without a code writes none');
+  ok('gift code: validated, manager-only; written on the picture when it is accepted (a changed event code does not reach earlier ones), cleared when it goes back, applied to today\'s accepted ones on request (count, 403 for a reviewer), never public');
 
   // ---------- bulk approval of the ticked pictures ----------
   const g = {};
@@ -413,7 +459,7 @@ try {
       const items = json(await aget(QL, '?st=all')).items;
       for (const t of items.filter((x) => x.acc.includes(TAG) && x.st !== 'khong')) await apost(QL, `/${t.id}`, { st: 'khong', phanHoi: 'kiểm thử' });
       for (const k of ['a4', 'a5', 'x1']) await apost(QL, '/bo-chan', { email: emailOf(k) });
-      if (before) await settingsPut({ bat: before.bat, moLuc: before.moLuc, dongLuc: before.dongLuc, tenQua: before.tenQua, loiDan: before.loiDan });
+      if (before) await settingsPut({ bat: before.bat, moLuc: before.moLuc, dongLuc: before.dongLuc, tenQua: before.tenQua, loiDan: before.loiDan, code: before.code });
     }
   } catch (e) { console.error('cleanup:', e.message); }
 }

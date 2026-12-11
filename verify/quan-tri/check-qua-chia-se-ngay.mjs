@@ -18,8 +18,8 @@ const ok = (name) => { n++; console.log(`ok   ${name}`); };
 try {
   const { DATA_DIR } = await import('../../scripts/lib/phieu/phieu-config.mjs');
   const { listEvents, createEvent, updateEvent } = await import('../../scripts/lib/phieu/su-kien-store.mjs');
-  const { mayShare, addShare, setShareState, shareStanding, myShares, approveIds } = await import('../../scripts/lib/phieu/chia-se-store.mjs');
-  const { addPhieu, myPhieu, dayOf, playerView, trashPhieu, restorePhieu } = await import('../../scripts/lib/phieu/phieu-store.mjs');
+  const { mayShare, addShare, setShareState, shareStanding, myShares, approveIds, applyCodeToday: applyShareCode } = await import('../../scripts/lib/phieu/chia-se-store.mjs');
+  const { addPhieu, myPhieu, dayOf, playerView, trashPhieu, restorePhieu, setStatus, answerPhieu, applyCodeToday: applyTicketCode } = await import('../../scripts/lib/phieu/phieu-store.mjs');
   const { PHOTO_DIR } = await import('../../scripts/lib/phieu/chia-se-config.mjs');
 
   // an event register written by an older version: no `gioiHan` anywhere
@@ -161,17 +161,48 @@ try {
   await trashPhieu(rd.item.id, 'kt');
   assert.ok((await addPhieu({ email: 'r@x.vn', ten: '', acc: 'R', server: 'S1', qua: ['q'], ghiChu: '' }, DAY2)).ok);
   assert.ok((await restorePhieu(rd.item.id)).item, 'daily: a ticket of another day comes back');
-  // the code is given only on a given ticket / accepted picture of an event that has one
-  const tk = (await myPhieu('p@x.vn', DAY2)).lichSu[0];
-  assert.ok(!('code' in playerView({ ...tk, st: 'cho' }, 'CODE1')) && !('code' in playerView({ ...tk, st: 'tu' }, 'CODE1')));
-  assert.equal(playerView({ ...tk, st: 'tra' }, 'CODE1').code, 'CODE1'); assert.ok(!('code' in playerView({ ...tk, st: 'tra' }, '')));
-  assert.ok(!('code' in playerView({ ...tk, st: 'tra' })), 'no code given, no code field');
-  await updateEvent('qua-chia-se', { code: 'SHARE-CODE' });
-  const evc = (await listEvents()).find((e) => e.id === 'qua-chia-se');
-  const mc = await myShares('a@x.vn', 'qua-chia-se');
-  const withCode = shareStanding(mc, evc, true, false, DAY2);
-  assert.equal(withCode.lichSu.find((t) => t.st === 'dat').code, 'SHARE-CODE'); assert.ok(withCode.lichSu.filter((t) => t.st !== 'dat').every((t) => !('code' in t)));
   ok('ticket events: daily = the old one a day per Gmail per event; mot-lan = one for the whole event (also when restoring from the trash)');
+
+  // the code a player sees is the one written on the entry when it was given, never the event's current code
+  const tk = (await myPhieu('p@x.vn', DAY2)).lichSu[0];
+  assert.ok(!('code' in playerView({ ...tk, st: 'cho', code: 'C1' })) && !('code' in playerView({ ...tk, st: 'tu', code: 'C1' })), 'a waiting or refused ticket shows no code');
+  assert.equal(playerView({ ...tk, st: 'tra', code: 'C1' }).code, 'C1'); assert.ok(!('code' in playerView({ ...tk, st: 'tra' })), 'given without a code: no code field');
+  await updateEvent('phieu-be-ngoan', { code: 'T-A' });
+  assert.equal((await setStatus(tk.id, 'tra', '', 'kt')).code, 'T-A', 'a given ticket carries the event code of that moment');
+  await updateEvent('phieu-be-ngoan', { code: 'T-B' });
+  assert.equal(playerView((await myPhieu('p@x.vn', DAY2)).lichSu[0]).code, 'T-A', 'a changed event code does not reach a ticket given earlier');
+  assert.equal(await applyTicketCode('phieu-be-ngoan', 'T-B', DAY2), 0, 'given "yesterday" (the clock a day later): untouched');
+  assert.equal(await applyTicketCode('phieu-be-ngoan', 'T-B', DAY1, true), 1, 'counting does not change anything'); assert.equal((await myPhieu('p@x.vn', DAY2)).lichSu[0].code, 'T-A');
+  assert.equal(await applyTicketCode('phieu-be-ngoan', 'T-B', DAY1), 1);
+  assert.equal(playerView((await myPhieu('p@x.vn', DAY2)).lichSu[0]).code, 'T-B');
+  assert.ok(!('code' in (await setStatus(tk.id, 'cho', '', 'kt'))), 'back to waiting clears the code');
+  assert.equal((await setStatus(tk.id, 'tra', '', 'kt')).code, 'T-B', 'given again: the code of that moment');
+  assert.equal((await answerPhieu(tk.id, 'tu', '', 'kt')).already.code, 'T-B', 'answerPhieu leaves a handled ticket alone');
+  await setStatus(tk.id, 'tu', 'x', 'kt'); assert.ok(!('code' in (await myPhieu('p@x.vn', DAY2)).lichSu[0]), 'refused: no code');
+  await updateEvent('phieu-be-ngoan', { code: '' });
+  await setStatus(tk.id, 'tra', '', 'kt'); assert.ok(!('code' in (await myPhieu('p@x.vn', DAY2)).lichSu[0]), 'event without code: none written');
+  // the same for pictures
+  await updateEvent('qua-chia-se', { code: 'S-A' });
+  const sq1 = await sendOk('q1@x.vn', 'Nhân Vật Q1', DAY2); const sq2 = await sendOk('q2@x.vn', 'Nhân Vật Q2', DAY2);
+  assert.deepEqual(await approveIds([sq1.id], 'kt', 'qua-chia-se'), [sq1.id]);
+  await updateEvent('qua-chia-se', { code: 'S-B' });
+  assert.equal((await setShareState(sq2.id, 'dat', '', 'kt')).item.code, 'S-B', 'single approval writes the code of that moment');
+  const standing = async (mail) => shareStanding(await myShares(mail, 'qua-chia-se'), (await listEvents()).find((e) => e.id === 'qua-chia-se'), true, false, DAY2);
+  assert.equal((await standing('q1@x.vn')).phieu.code, 'S-A', 'bulk approval wrote A; the event is on B now, the player still sees A');
+  assert.equal((await standing('q2@x.vn')).phieu.code, 'S-B');
+  assert.ok(!('code' in (await standing('a@x.vn')).lichSu.find((t) => t.st === 'dat')), 'accepted before any code: nothing, no backfill from the event');
+  assert.ok(!('code' in (await setShareState(sq2.id, 'cho', '', 'kt')).item), 'back to waiting clears the code');
+  assert.ok(!('code' in (await standing('q2@x.vn')).phieu));
+  assert.equal((await setShareState(sq2.id, 'dat', '', 'kt')).item.code, 'S-B');
+  const acceptedNow = (await myShares('q1@x.vn', 'qua-chia-se')).length + (await myShares('q2@x.vn', 'qua-chia-se')).length + (await myShares('a@x.vn', 'qua-chia-se')).filter((t) => t.st === 'dat').length;
+  assert.equal(await applyShareCode('qua-chia-se', 'S-B', DAY2), 0, 'accepted "yesterday": untouched');
+  assert.equal((await standing('q1@x.vn')).phieu.code, 'S-A');
+  assert.equal(await applyShareCode('qua-chia-se', 'S-B', DAY1, true), acceptedNow, 'counting: every picture accepted today');
+  assert.equal(await applyShareCode('qua-chia-se', 'S-B', DAY1), acceptedNow);
+  assert.equal((await standing('q1@x.vn')).phieu.code, 'S-B'); assert.equal((await standing('a@x.vn')).lichSu.find((t) => t.st === 'dat').code, 'S-B');
+  assert.equal(await applyShareCode(ONCE, 'S-B', DAY1), 0, 'another event is untouched');
+  await updateEvent('qua-chia-se', { code: '' });
+  ok('gift code is written on the entry when it is given (ticket and picture): a later change of the event code does not reach it, going back clears it, apply-today only touches entries given today of that event, nothing is lent from the event');
 
   // ---------- an event register that lost Phiếu Bé Ngoan ----------
   const lost = mkdtempSync(join(tmpdir(), 'kt-ngay2-'));

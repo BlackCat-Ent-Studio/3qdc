@@ -56,8 +56,8 @@ const dayOfShare = (t) => String(t.luc).slice(0, 10);
 export const eventOf = (t) => t.suKien || DEFAULT_EVENT;
 
 // What the player sees of their own picture (no email, no file name).
-// `code` = the event's current code: given only on an accepted picture of an event that has one.
-export const playerShare = (t, code = '') => ({ id: t.id, ngay: dayOfShare(t), luc: t.luc, acc: t.acc, server: t.server, serverTen: serverName(t.server), st: t.st, phanHoi: t.phanHoi, ...(t.st === 'dat' && code ? { code } : {}) });
+// `code` = the code written on the picture when it was accepted; never the event's current code.
+export const playerShare = (t) => ({ id: t.id, ngay: dayOfShare(t), luc: t.luc, acc: t.acc, server: t.server, serverTen: serverName(t.server), st: t.st, phanHoi: t.phanHoi, ...(t.st === 'dat' && t.code ? { code: t.code } : {}) });
 
 // ---------- blocked Gmail ----------
 export async function listBlocks() { return (await blocks.load()).items.slice().reverse(); }
@@ -122,7 +122,7 @@ export function shareStanding(mine, ev, open, blocked, now = Date.now()) {
   const today = dayOf(now);
   const holding = mine.find((t) => holdsSlot(t) && (ev.gioiHan !== 'moi-ngay' || dayOfShare(t) === today));
   const current = holding || mine[0];
-  return { phieu: current ? playerShare(current, ev.code) : null, lichSu: mine.map((t) => playerShare(t, ev.code)), coTheGui: Boolean(open && !blocked && !holding) };
+  return { phieu: current ? playerShare(current) : null, lichSu: mine.map((t) => playerShare(t)), coTheGui: Boolean(open && !blocked && !holding) };
 }
 
 // Why this Gmail cannot send now: 'tat' | 'chua-mo' | 'da-dong' | 'chan', or null; and the event's limit. An event that is not in the
@@ -178,8 +178,10 @@ export function addShare({ id, email, ten, acc, server, photo, suKien = DEFAULT_
   });
 }
 
-const stamp = (t, st, phanHoi, username) => {
+// `code` = the event's code at this moment: an accepted picture keeps it (none when the event has none); any other state carries no code.
+const stamp = (t, st, phanHoi, username, code = '') => {
   t.st = st;
+  if (st === 'dat' && code) t.code = code; else delete t.code;
   t.phanHoi = st === 'cho' ? '' : phanHoi;
   t.xuLyBoi = st === 'cho' ? '' : username;
   t.xuLyLuc = st === 'cho' ? '' : siteNowSeconds();
@@ -206,7 +208,8 @@ export function setShareState(id, st, phanHoi, username, { onlyWaiting = false, 
         return { conflict: 'Người chơi này (hoặc nhân vật này) đã gửi ảnh khác còn hiệu lực, không đổi ảnh này lại được.' };
       }
     }
-    stamp(t, st, phanHoi, username);
+    const ev = st === 'dat' ? await getEvent(eventOf(t)) : null;
+    stamp(t, st, phanHoi, username, ev ? ev.code : '');
     await commit(shares);
     return { item: t };
   });
@@ -222,13 +225,30 @@ export function approveIds(ids, username, suKien) {
     const only = new Set(ids);
     const barred = new Set((await blocks.load()).items.map((b) => b.email.toLowerCase()));
     const done = [];
+    const ev = await getEvent(suKien);
     for (const t of list.items) {
       if (t.st !== 'cho' || !only.has(t.id) || eventOf(t) !== suKien || barred.has(t.email.toLowerCase())) continue;
-      stamp(t, 'dat', '', username);
+      stamp(t, 'dat', '', username, ev ? ev.code : '');
       done.push(t.id);
     }
     if (done.length) await commit(shares);
     return done;
+  });
+}
+
+/** Writes `code` on the pictures of event `suKien` accepted today (Vietnam time, by the moment they were accepted); `dry` only counts. → how many */
+export function applyCodeToday(suKien, code, now = Date.now(), dry = false) {
+  return exclusive(async (commit) => {
+    const list = await shares.load();
+    const today = dayOf(now);
+    let n = 0;
+    for (const t of list.items) {
+      if (eventOf(t) !== suKien || t.st !== 'dat' || String(t.xuLyLuc).slice(0, 10) !== today) continue;
+      if (!dry) t.code = code;
+      n++;
+    }
+    if (n && !dry) await commit(shares);
+    return n;
   });
 }
 
@@ -237,8 +257,8 @@ export function approveIds(ids, username, suKien) {
 export async function sharesCsv(st = 'dat', suKien = DEFAULT_EVENT) {
   const settings = (await getEvent(suKien)) || { tenQua: '' };
   const items = (await shares.load()).items.filter((t) => eventOf(t) === suKien && (st === 'all' || t.st === st));
-  const lines = ['Nhân vật trong game,Server,Tên quà,Thời gian gửi,Trạng thái,Gmail'];
-  for (const t of items) lines.push([t.acc, serverName(t.server), settings.tenQua, csvTime(t.luc), SHARE_STATES[t.st] || t.st, t.email].map(csvCell).join(','));
+  const lines = ['Nhân vật trong game,Server,Tên quà,Thời gian gửi,Trạng thái,Gmail,Code'];
+  for (const t of items) lines.push([t.acc, serverName(t.server), settings.tenQua, csvTime(t.luc), SHARE_STATES[t.st] || t.st, t.email, t.code || ''].map(csvCell).join(','));
   return { text: String.fromCharCode(0xfeff) + lines.join('\r\n') + '\r\n', rows: items.length };
 }
 

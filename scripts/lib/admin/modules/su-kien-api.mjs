@@ -5,10 +5,10 @@
 import { siteNow } from '../../news/news-files.mjs';
 import { send, oops } from '../api-http.mjs';
 import { appendAudit } from '../audit-log.mjs';
-import { listEvents, createEvent, updateEvent } from '../../phieu/su-kien-store.mjs';
+import { listEvents, createEvent, updateEvent, getEvent } from '../../phieu/su-kien-store.mjs';
 import { adminEvent, KINDS, EVENT_ID_RE } from '../../phieu/su-kien-config.mjs';
-import { phieuCounts } from '../../phieu/phieu-store.mjs';
-import { allShares, eventOf } from '../../phieu/chia-se-store.mjs';
+import { phieuCounts, applyCodeToday as applyTicketCode } from '../../phieu/phieu-store.mjs';
+import { allShares, eventOf, applyCodeToday as applyShareCode } from '../../phieu/chia-se-store.mjs';
 
 const BASE = '/su-kien';
 const audit = (ctx, viec, doiTuong, chiTiet) => appendAudit({ ai: ctx.user.username, qua: 'web', viec, doiTuong, game: ctx.game.id, phan: 'phieu-be-ngoan', chiTiet });
@@ -42,7 +42,7 @@ export async function api(ctx, req, res, path, body) {
     });
     return true;
   }
-  if (method !== 'POST') return false;
+  if (method !== 'POST' && !(method === 'GET' && /\/ap-code-hom-nay$/.test(sub))) return false;
   if (!manager) { oops(res, 403, 'Chỉ Quản lý mới thêm hoặc sửa được sự kiện.'); return true; }
 
   if (sub === '') {
@@ -51,6 +51,20 @@ export async function api(ctx, req, res, path, body) {
     console.log(`[news] ${siteNow()} ${user.username} added event ${r.event.id}`);
     await audit(ctx, 'su-kien-them', label(r.event), `loại ${r.event.loai}`);
     send(res, 201, { item: view(r.event, new Map()) });
+    return true;
+  }
+  // writes the event's current code on the entries of this event that were approved today; the count only goes to the record, never the code
+  const apply = sub.match(/^\/([a-z0-9-]+)\/ap-code-hom-nay$/);
+  if (apply && EVENT_ID_RE.test(apply[1])) {
+    const ev = await getEvent(apply[1]);
+    if (!ev) { oops(res, 404, 'Không có sự kiện này.'); return true; }
+    if (!ev.code) { oops(res, 400, 'Sự kiện này chưa có code để áp.'); return true; }
+    const dry = method === 'GET';
+    const soLuong = await (ev.loai === 'anh' ? applyShareCode : applyTicketCode)(ev.id, ev.code, Date.now(), dry);
+    if (dry) { send(res, 200, { soLuong }); return true; }
+    console.log(`[news] ${siteNow()} ${user.username} applied the code of event ${ev.id} to ${soLuong} approved today`);
+    await audit(ctx, 'su-kien-ap-code', label(ev), `${soLuong} phiếu duyệt hôm nay`);
+    send(res, 200, { soLuong });
     return true;
   }
   const one = sub.match(/^\/([a-z0-9-]+)$/);

@@ -99,7 +99,7 @@ export function adminEvents(K) {
 ${full ? `<div class="qc-mail">${P.mail}<span>${esc(t.email)}</span>${t.biChan ? '<span class="sh-badge sh-b-danger">Đã chặn</span>' : ''}</div>` : (t.biChan ? '<div class="qc-mail"><span class="sh-badge sh-b-danger">Đã chặn</span></div>' : '')}
 ${done && t.xuLyBoi ? `<div class="qc-by">${esc(t.xuLyBoi)} · ${fmtTime(t.xuLyLuc)}</div>` : ''}
 ${t.phanHoi ? `<div class="pt-reply">${esc(t.phanHoi)}</div>` : ''}
-${t.st === 'dat' && e && e.code ? `<div class="qc-code">${P.key}<span>Mã code của sự kiện: <b>${esc(e.code)}</b></span></div>` : ''}
+${t.st === 'dat' && t.code ? `<div class="qc-code">${P.key}<span>Code đã ghi vào phiếu: <b>${esc(t.code)}</b></span></div>` : ''}
 <div class="qc-acts" data-acts="${esc(t.id)}">${t.st === 'cho'
     ? `<button type="button" class="sh-btn sh-btn-primary qc-btn" data-ok="${esc(t.id)}"${t.biChan ? ' disabled title="Gmail này đã bị chặn, không duyệt Đạt được"' : ''}>${I.check} Đạt</button><button type="button" class="sh-btn qc-btn" data-no="${esc(t.id)}">Không đạt</button>`
     : `<button type="button" class="sh-btn sh-btn-ghost qc-btn" data-back="${esc(t.id)}">${P.undo} Đưa về Đang chờ</button>`}
@@ -480,7 +480,7 @@ ${field('thuTu', 'Thứ tự tab', `<input class="sh-input ev-num" id="f-thuTu" 
 ${Object.keys(LIMIT).map((v) => `<label class="ev-opt"><input type="radio" name="gioiHan" value="${v}"${(e.gioiHan || 'moi-ngay') === v ? ' checked' : ''}><span>${LIMIT[v]}</span></label>`).join('')}
 <div class="ev-err" data-err="gioiHan" role="alert" hidden></div>
 <p class="ev-help">${loai === 'anh' ? 'Mỗi ngày: mỗi Gmail và mỗi nhân vật gửi 1 ảnh mỗi ngày. 1 lần: chỉ một ảnh cả sự kiện.' : 'Mỗi ngày: mỗi Gmail gửi 1 phiếu mỗi ngày. 1 lần: chỉ một phiếu cả sự kiện.'}</p></fieldset>
-${field('code', 'Code của sự kiện', `<input class="sh-input" id="f-code" maxlength="64" value="${esc(e.code)}" autocomplete="off" spellcheck="false">`, 'Để trống nếu sự kiện không dùng code. Sửa code thì người đã được duyệt cũng thấy code mới.')}
+${field('code', 'Code của sự kiện', `<input class="sh-input" id="f-code" maxlength="64" value="${esc(e.code)}" autocomplete="off" spellcheck="false">`, 'Mã code được ghi vào phiếu lúc bấm Đạt. Đổi code chỉ áp dụng cho phiếu duyệt sau đó.' + (cur && cur.code ? '<br><button type="button" class="sh-btn sh-btn-ghost" id="ev-apply">Áp code này cho các phiếu đã duyệt hôm nay</button>' : ''))}
 <div class="ev-foot"><button type="button" class="sh-btn qc-btn" id="ev-cancel2">Huỷ</button><button type="submit" class="sh-btn sh-btn-primary qc-btn" id="ev-save">${cur ? 'Lưu thay đổi' : 'Tạo sự kiện'}</button></div>
 </form></div>`;
       K.paintHead();
@@ -494,6 +494,21 @@ ${field('code', 'Code của sự kiện', `<input class="sh-input" id="f-code" m
       };
       $$('[data-clear]', form).forEach((b) => b.addEventListener('click', () => { $('#f-' + b.getAttribute('data-clear')).value = ''; }));
       $('#ev-cancel2').addEventListener('click', () => { mode = { m: 'list' }; listView(); });
+      const applyBtn = $('#ev-apply');
+      if (applyBtn) applyBtn.addEventListener('click', async () => {
+        if ($('#f-code').value.trim() !== cur.code) { showErr('code', 'Bấm “Lưu thay đổi” để lưu code mới trước, rồi mới áp được.'); return; }
+        const c = await api('GET', `/su-kien/${cur.id}/ap-code-hom-nay`);
+        if (stale()) return;
+        if (!c.ok) { if (c.status !== 401) showErr('code', c.data.error || 'Không đếm được phiếu hôm nay.'); return; }
+        const n = c.data.soLuong;
+        if (!n) { toast('Hôm nay chưa có phiếu nào được duyệt.'); return; }
+        K.confirmDlg({ title: `Áp code cho ${fmtNum(n)} phiếu?`, body: `Code hiện tại của sự kiện sẽ được ghi đè vào ${fmtNum(n)} phiếu đã duyệt hôm nay. Phiếu duyệt ngày khác giữ nguyên.`, ok: `Áp cho ${fmtNum(n)} phiếu`, danger: false }, async () => {
+          const r = await api('POST', `/su-kien/${cur.id}/ap-code-hom-nay`, {});
+          if (stale()) return;
+          if (!r.ok) { if (r.status !== 401) showErr('code', r.data.error || 'Không áp được code.'); return; }
+          toast(`Đã áp code cho ${fmtNum(r.data.soLuong)} phiếu`);
+        });
+      });
       form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         $$('.ev-err', form).forEach((x) => { x.hidden = true; x.textContent = ''; });

@@ -20,7 +20,7 @@ export async function listReview({ st = 'all', withEmail = false, suKien = DEFAU
   const blocked = new Set((await listBlocks()).map((b) => b.email.toLowerCase()));
   const items = picked.slice(0, LIST_MAX).map((t) => ({
     id: t.id, luc: t.luc, acc: t.acc, server: t.server, serverTen: serverName(t.server), st: t.st, phanHoi: t.phanHoi,
-    xuLyBoi: t.xuLyBoi, xuLyLuc: t.xuLyLuc, bytes: t.bytes,
+    xuLyBoi: t.xuLyBoi, xuLyLuc: t.xuLyLuc, bytes: t.bytes, ...(t.st === 'dat' && t.code ? { code: t.code } : {}),
     biChan: blocked.has(t.email.toLowerCase()), ...(withEmail ? { email: t.email } : {}),
   }));
   return { items, more: picked.length > LIST_MAX, counts };

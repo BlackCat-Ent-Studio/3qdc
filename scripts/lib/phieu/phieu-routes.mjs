@@ -157,7 +157,7 @@ async function eventsInfo(req, res) {
     if (ev.loai === 'phieu') {
       const today = mineT.find((t) => t.ngay === dayOf(now));
       const used = ev.gioiHan === 'mot-lan' ? mineT.length > 0 : Boolean(today);
-      out.push({ ...pub, ...(me ? { homNay: today ? playerView(today, ev.code) : null, lichSu: mineT.map((t) => playerView(t, ev.code)), coTheGui: pub.open && !used } : {}) });
+      out.push({ ...pub, ...(me ? { homNay: today ? playerView(today) : null, lichSu: mineT.map((t) => playerView(t)), coTheGui: pub.open && !used } : {}) });
     } else {
       out.push({ ...pub, ...(me ? shareStanding(mineS, ev, pub.open, blockedNow, now) : {}) });
     }
@@ -189,8 +189,7 @@ async function api(req, res, path) {
     const me = currentPlayer(req);
     if (!me) return sendJson(req, res, 200, { dangNhap: false, clientId: GOOGLE_CLIENT_ID, thu: DEV_LOGIN });
     const { homNay, lichSu } = await myPhieu(me.email);
-    const code = ((await getEvent(TICKET_EVENT)) || {}).code || '';
-    return sendJson(req, res, 200, { dangNhap: true, email: me.email, ten: me.ten, homNay: homNay && playerView(homNay, code), lichSu: lichSu.map((t) => playerView(t, code)), servers: SERVERS });
+    return sendJson(req, res, 200, { dangNhap: true, email: me.email, ten: me.ten, homNay: homNay && playerView(homNay), lichSu: lichSu.map((t) => playerView(t)), servers: SERVERS });
   }
   if (path === '/su-kien') {
     if (!get) return sendJson(req, res, 405, { error: 'Phương thức không hỗ trợ.' }, { Allow: 'GET, HEAD' });

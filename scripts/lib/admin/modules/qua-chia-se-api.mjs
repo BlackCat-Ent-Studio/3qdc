@@ -120,7 +120,7 @@ export async function api(ctx, req, res, path, body) {
     console.log(`[news] ${siteNow()} ${user.username} set share ${r.item.id} to ${st}`);
     await audit(ctx, user, st === 'dat' ? 'qua-chia-se-dat' : st === 'khong' ? 'qua-chia-se-khong-dat' : 'qua-chia-se-ve-cho', `ảnh ${r.item.id}`, `${r.item.acc} (${serverName(r.item.server)})`);
     const { email, ...rest } = r.item;
-    send(res, 200, { item: { id: rest.id, luc: rest.luc, acc: rest.acc, server: rest.server, serverTen: serverName(rest.server), st: rest.st, phanHoi: rest.phanHoi, xuLyBoi: rest.xuLyBoi, xuLyLuc: rest.xuLyLuc, ...(seesEmail ? { email } : {}) } });
+    send(res, 200, { item: { id: rest.id, luc: rest.luc, acc: rest.acc, server: rest.server, serverTen: serverName(rest.server), st: rest.st, phanHoi: rest.phanHoi, xuLyBoi: rest.xuLyBoi, xuLyLuc: rest.xuLyLuc, ...(rest.st === 'dat' && rest.code ? { code: rest.code } : {}), ...(seesEmail ? { email } : {}) } });
     return true;
   }
   return false;
