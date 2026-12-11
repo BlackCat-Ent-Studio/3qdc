@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Phiếu Bé Ngoan · 3Q Đại Chiến</title>
-<meta name="description" content="Chúa Công muốn nhận quà gì thì ghi vào phiếu. Mỗi ngày một phiếu, quà trả vào hòm thư trong game ngày hôm sau.">
+<title>Sự kiện 3Q Đại Chiến</title>
+<meta name="description" content="Sự kiện 3Q Đại Chiến: đăng nhập bằng Google để tham gia sự kiện và nhận quà.">
+<meta property="og:title" content="Sự kiện 3Q Đại Chiến">
+<meta property="og:description" content="Đăng nhập bằng Google để tham gia sự kiện và nhận quà.">
 <link rel="icon" href="/3qdc-vi/home/favicon-3qdc.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
@@ -47,6 +49,10 @@ h1 { font: 400 clamp(30px, 6vw, 44px)/1.15 var(--font-display); color: var(--gol
 .login-rules li { display: flex; gap: 10px; align-items: baseline; }
 .login-rules li::before { content: "◆"; color: var(--gold); font-size: 10px; }
 .login-rules strong { color: var(--ink); font-weight: 600; }
+.login-rules .st { display: block; font-size: 13px; }
+.login-rules .none::before { content: none; }
+.warn { display: block; margin-top: 6px; padding: 8px 12px; border-radius: 4px; background: #e2765f26; border: 1px solid var(--red); color: #ffd9cf; font-weight: 700; font-size: 13.5px; line-height: 1.45; }
+#player .warn { margin: 0 0 16px; padding: 10px 14px; font-size: 15px; background: linear-gradient(#c8432a, #8e2414); border: 2px solid #e7b85b; color: #fff3d6; box-shadow: 0 2px 0 #5c160c; }
 .login-note { font-size: 12px; color: var(--muted); margin: 0; }
 .login-err { color: var(--red); font-size: 14px; margin: 0; }
 .login-r { position: relative; overflow: hidden; border-left: 1px solid #c9a45c55; background: radial-gradient(60% 55% at 55% 45%, #6b4a1c 0%, #2a1f2f 45%, #0b0f1e 100%); }
@@ -222,8 +228,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   <div class="login-l">
     <div class="login-box">
       <img class="logo" src="/3qdc-vi/home/logo-3qdc.webp" alt="3Q Đại Chiến">
-      <h1 id="login-ttl">Phiếu Bé Ngoan</h1>
-      <p class="lead">Đăng nhập để gửi phiếu nhận quà và xem lại các phiếu đã gửi.</p>
+      <h1 id="login-ttl">Sự kiện 3Q Đại Chiến</h1>
+      <p class="lead">Đăng nhập bằng Google để tham gia sự kiện và nhận quà.</p>
       <div class="g-slot" id="g-slot"></div>
       <form class="thu" id="thu" hidden>
         <label class="hint" for="thu-email" style="margin:0">Đăng nhập thử (chỉ có trên bản nháp)</label>
@@ -231,11 +237,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
         <button class="btn-gw" type="submit">Đăng nhập thử</button>
       </form>
       <p class="login-err" id="login-err" role="alert" hidden></p>
-      <ul class="login-rules">
-        <li><span><strong>1 phiếu</strong> mỗi tài khoản mỗi ngày</span></li>
-        <li><span>Phiếu mới mở lại lúc <strong>00:00</strong> (giờ Việt Nam)</span></li>
-        <li><span>Quà được trả vào hòm thư <strong>ngày hôm sau</strong></span></li>
-      </ul>
+      <ul class="login-rules" id="login-events"></ul>
       <p class="login-note">Chỉ dùng email Google để nhận biết bạn, không đăng bài hay đọc thư của bạn.</p>
     </div>
   </div>
@@ -250,7 +252,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   <div class="board">
     <section class="head" aria-labelledby="ttl">
       <img class="logo" src="/3qdc-vi/home/logo-3qdc.webp" alt="3Q Đại Chiến" width="203" height="152">
-      <h1 id="ttl">Phiếu Bé Ngoan</h1>
+      <h1 id="ttl">Sự kiện 3Q Đại Chiến</h1>
       <button class="btn-out" id="out" type="button">Đổi tài khoản</button>
       <p class="intro" id="intro"></p>
       <ul class="rules" id="rules"></ul>
@@ -311,7 +313,35 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
   function cdSpan(iso, kind) { return '<span class="cd" data-cd="' + esc(iso) + '" data-kind="' + kind + '">' + esc(cdText(iso, kind)) + "</span>"; }
 
+  // the last 3 hours of an open event: "⚠️ <name> kết thúc lúc 20:00 · 12/12/2026 — còn 2 giờ 5 phút" ('' outside that window)
+  var WARN_MS = 3 * 3600e3;
+  function warnText(ten, end) {
+    var left = Date.parse(end) - nowMs(), p = parts(end);
+    if (isNaN(left) || !p || left <= 0 || left > WARN_MS) return "";
+    var m = Math.max(1, Math.ceil(left / 60000)), h = Math.floor(m / 60);
+    return "⚠️ " + ten + " kết thúc lúc " + hm(p) + " · " + p.d + "/" + p.mo + "/" + p.y + " — còn " + (h ? h + " giờ " + (m % 60) + " phút" : m + " phút");
+  }
+  function refreshWarns() {
+    document.querySelectorAll(".warn[data-end]").forEach(function (el) {
+      var tx = el.dataset.end ? warnText(el.dataset.ten, el.dataset.end) : "";
+      if (el.textContent !== tx) el.textContent = tx;
+      el.hidden = !tx;
+    });
+  }
+
   // ---------- sign-in ----------
+  // the events open now or about to open, for a visitor who has not signed in
+  function loginEvents(list) {
+    var ul = $("#login-events");
+    if (!list.length) { ul.innerHTML = '<li class="none"><span>Hiện chưa có sự kiện, quay lại sau nhé</span></li>'; return; }
+    ul.innerHTML = list.map(function (ev) {
+      var q = parts(ev.dongLuc), p = parts(ev.moLuc), live = ev.trangThai === "dang-mo";
+      var stat = !live ? "Mở lúc " + (p ? hm(p) + " " + p.d + "/" + p.mo : "") : q ? "Đang diễn ra · đến " + hm(q) + " " + q.d + "/" + q.mo : "Đang diễn ra";
+      return "<li><span><strong>" + esc(ev.ten) + '</strong><span class="st">' + esc(stat) + "</span>" +
+        '<span class="warn" data-end="' + esc(live ? ev.dongLuc : "") + '" data-ten="' + esc(ev.ten) + '" hidden></span></span></li>';
+    }).join("");
+    refreshWarns();
+  }
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var qi = 0, qc = 0, qDel = false, typing = false;
   function typeTick() {
@@ -325,7 +355,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
   function loginError(msg) { var e = $("#login-err"); e.textContent = msg || ""; e.hidden = !msg; }
 
-  function showLogin(info) {
+  function showLogin(info, list, now) {
+    var tn = Date.parse(now); offset = isNaN(tn) ? 0 : tn - Date.now();
+    loginEvents(list || []);
     $("#loading").hidden = true; $("#player").hidden = true; $("#login").hidden = false;
     if (!typing) { typing = true; typeTick(); }
     if (info.clientId) {
@@ -590,8 +622,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
   // ---------- history (all events, newest first inside each) ----------
   function histItems(ev) { return ev.loai === "anh" ? picItems(ev) : (ev.lichSu || []); }
+  // events that have closed: not tabs any more, only the player's own entries, shown by event name
+  function closedGroups() { return ((me && me.lichSuDaDong) || []).map(function (g) { return { id: g.suKien.id, ten: g.suKien.ten, loai: g.suKien.loai, open: false, lichSu: g.items }; }); }
   function renderHist() {
-    var evs = events(), total = 0, multi = evs.length > 1;
+    var evs = events().concat(closedGroups()), total = 0, multi = evs.length > 1;
     var html = evs.map(function (ev) {
       var list = histItems(ev); total += list.length;
       if (!list.length) return "";
@@ -637,9 +671,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
   function setHead(ev) {
     var evs = events(), alone = evs.length === 1;
-    $("#ttl").textContent = alone ? evs[0].ten : "Sự kiện 3Q Đại Chiến";
-    document.title = $("#ttl").textContent + " · 3Q Đại Chiến";
-    if (!ev) { $("#intro").hidden = true; $("#rules").hidden = true; $("#evmeta").hidden = true; return; }
+    if (!ev) {
+      $("#intro").hidden = !closedGroups().length; $("#intro").textContent = "Hiện chưa có sự kiện, quay lại sau nhé."; $("#rules").hidden = true; $("#evmeta").hidden = true; return;
+    }
     var anh = ev.loai === "anh";
     $("#intro").hidden = false;
     $("#intro").textContent = ev.loiDan || (anh ? "Chia sẻ 3Q Đại Chiến cho bạn bè rồi gửi ảnh chụp lại, người duyệt xem ảnh xong thì quà được phát cho nhân vật của Chúa Công." : "Chúa Công muốn nhận quà gì thì ghi vào phiếu. Mỗi ngày gửi được một phiếu, quà về hòm thư trong game vào ngày hôm sau.");
@@ -659,20 +693,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       if (on && focus) t.focus();
     });
     var ev = events().filter(function (e) { return e.id === key; })[0];
-    if (ev) setHead(ev);
+    if (ev) setHead(ev); else if (!events().length) setHead(null);
   }
   function buildTabs() {
     var evs = events(), alone = evs.length === 1;
     keys = evs.map(function (e) { return e.id; });
-    if (!evs.length) { $("#tabs").hidden = true; $("#tabs").innerHTML = ""; $("#panels").innerHTML = '<section class="tabpanel"><p class="empty">Hiện chưa có sự kiện, quay lại sau nhé.</p></section>'; return; }
+    if (!evs.length && !closedGroups().length) { $("#tabs").hidden = true; $("#tabs").innerHTML = ""; $("#panels").innerHTML = '<section class="tabpanel"><p class="empty">Hiện chưa có sự kiện, quay lại sau nhé.</p></section>'; return; }
     keys.push("ls");
     $("#tabs").hidden = false;
+    $("#panels").innerHTML = "";
     $("#tabs").innerHTML = evs.map(function (e) {
       var label = alone ? (e.loai === "anh" ? "Gửi ảnh" : "Gửi phiếu") : esc(e.ten);
       return '<button class="tab" type="button" role="tab" id="tab-' + esc(e.id) + '" aria-controls="panel-' + esc(e.id) + '" aria-selected="false" tabindex="-1">' + label + (e.trangThai === "sap-mo" ? ' <span class="count soon">Sắp mở</span>' : "") + "</button>";
     }).join("") + '<button class="tab" type="button" role="tab" id="tab-ls" aria-controls="panel-ls" aria-selected="false" tabindex="-1">Lịch sử <span class="count" id="count">0</span></button>';
     $("#panels").innerHTML = evs.map(function (e) {
-      return '<section class="tabpanel" role="tabpanel" id="panel-' + esc(e.id) + '" aria-labelledby="tab-' + esc(e.id) + '" hidden><div id="area-' + esc(e.id) + '"></div></section>';
+      return '<section class="tabpanel" role="tabpanel" id="panel-' + esc(e.id) + '" aria-labelledby="tab-' + esc(e.id) + '" hidden><div class="warn" data-end="' + esc(e.trangThai === "dang-mo" ? e.dongLuc : "") + '" data-ten="' + esc(e.ten) + '" hidden></div><div id="area-' + esc(e.id) + '"></div></section>';
     }).join("") + '<section class="tabpanel" role="tabpanel" id="panel-ls" aria-labelledby="tab-ls" tabindex="0" hidden><div class="hist" id="hist"></div></section>';
     keys.forEach(function (k, i) {
       var t = $("#tab-" + k);
@@ -690,9 +725,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     $("#me").textContent = me.email;
     var t = Date.parse(me.bayGio); offset = isNaN(t) ? 0 : t - Date.now();
     buildTabs();
-    if (!events().length) { setHead(null); return; }
+    if (!events().length && !closedGroups().length) { setHead(null); return; }
     events().forEach(renderEvent);
     renderHist();
+    refreshWarns();
     showTab(keys.indexOf(activeKey) >= 0 ? activeKey : keys[0]);
   }
   $("#out").onclick = function () { api("POST", "/dang-xuat", {}).then(function () { S = {}; activeKey = null; boot(); }); };
@@ -701,11 +737,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     return api("GET", "/su-kien").then(function (d) {
       if (d.dangNhap && d.suKien) { me = d; showPlayer(); return; }
       me = null;
-      return api("GET", "/toi").then(function (t) { showLogin(t); });
+      var list = d.suKien || [], now = d.bayGio;
+      return api("GET", "/toi").then(function (t) { showLogin(t, list, now); });
     }, function () { $("#loading").textContent = "Không tải được trang. Kiểm tra mạng rồi tải lại."; });
   }
   // one-second tick: midnight clock, countdowns; when a countdown reaches zero the events are fetched again (the form opens or closes)
   setInterval(function () {
+    refreshWarns();
     if (!me) return;
     var c = document.querySelectorAll(".clock"); for (var i = 0; i < c.length; i++) c[i].textContent = untilMidnight();
     var hit = false;

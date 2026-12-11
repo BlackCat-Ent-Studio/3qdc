@@ -139,8 +139,8 @@ async function shareSend(req, res) {
   return sendJson(req, res, 201, { ok: true, item: playerShare(r.item) });
 }
 
-// GET /api/phieu/su-kien: the events this player may see. An event shows when it is switched on and open or about to open, or when the
-// player has tickets / pictures in it (then only the history, with the reason it is closed). Each carries the player's own entries.
+// GET /api/phieu/su-kien: the events people may see: the ones that are switched on and open or about to open, for everyone (signed out too).
+// A closed or switched-off event is never listed; the player's own entries in such events come in `lichSuDaDong` (history only).
 async function eventsInfo(req, res) {
   const now = Date.now();
   const me = currentPlayer(req);
@@ -148,12 +148,17 @@ async function eventsInfo(req, res) {
   const pictures = me ? await myShares(me.email, null) : [];
   const blockedNow = me ? await isBlocked(me.email) : false;
   const out = [];
+  const closed = [];
   for (const ev of await listEvents()) {
     const pub = publicEvent(ev, now);
     const mineT = ev.loai === 'phieu' ? tickets.filter((t) => ticketEvent(t) === ev.id) : [];
     const mineS = ev.loai === 'anh' ? pictures.filter((t) => eventOfShare(t) === ev.id) : [];
-    const has = mineT.length + mineS.length > 0;
-    if (!(ev.bat && pub.trangThai !== 'da-dong') && !has) continue;
+    if (!ev.bat || pub.trangThai === 'da-dong') {
+      if (mineT.length + mineS.length) {
+        closed.push({ suKien: { id: ev.id, ten: ev.ten, loai: ev.loai }, items: ev.loai === 'phieu' ? mineT.map((t) => playerView(t)) : mineS.map((t) => playerShare(t)) });
+      }
+      continue;
+    }
     if (ev.loai === 'phieu') {
       const today = mineT.find((t) => t.ngay === dayOf(now));
       const used = ev.gioiHan === 'mot-lan' ? mineT.length > 0 : Boolean(today);
@@ -162,7 +167,7 @@ async function eventsInfo(req, res) {
       out.push({ ...pub, ...(me ? shareStanding(mineS, ev, pub.open, blockedNow, now) : {}) });
     }
   }
-  return sendJson(req, res, 200, { dangNhap: Boolean(me), ...(me ? { email: me.email, biChan: blockedNow } : {}), bayGio: siteNowSeconds(now), servers: SERVERS, suKien: out });
+  return sendJson(req, res, 200, { dangNhap: Boolean(me), ...(me ? { email: me.email, biChan: blockedNow, lichSuDaDong: closed } : {}), bayGio: siteNowSeconds(now), servers: SERVERS, suKien: out });
 }
 
 // The fields of a ticket, cleaned; → { fields } or { error, field }

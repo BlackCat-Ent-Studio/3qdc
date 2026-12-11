@@ -151,17 +151,20 @@ try {
     expect(r, 403, 'off'); assert.match(json(r).error, /chưa bật/);
     assert.equal((await mine('p3')).some((e) => e.id === 'phieu-be-ngoan'), false, 'a new player does not see it');
     assert.equal((await mine(null)).some((e) => e.id === 'phieu-be-ngoan'), false, 'a signed-out visitor does not see it');
-    const readOnly = (await mine('p1')).find((e) => e.id === 'phieu-be-ngoan');
-    assert.ok(readOnly, 'a player with tickets still sees it');
-    assert.equal(readOnly.open, false); assert.equal(readOnly.reason, 'tat'); assert.equal(readOnly.trangThai, 'da-dong'); assert.equal(readOnly.coTheGui, false);
-    assert.equal(readOnly.lichSu.length, 1);
+    assert.equal((await mine('p1')).some((e) => e.id === 'phieu-be-ngoan'), false, 'a closed event is hidden even from a player who has tickets in it');
+    const gone = json(await pget('p1', '/api/phieu/su-kien')).lichSuDaDong.find((g) => g.suKien.id === 'phieu-be-ngoan');
+    assert.ok(gone, 'but his tickets stay in lichSuDaDong'); assert.deepEqual(gone.suKien, { id: 'phieu-be-ngoan', ten: ticketEventBefore.ten, loai: 'phieu' });
+    assert.ok(gone.items.length >= 1 && gone.items.some((t) => t.id === t1.id), 'with the same per-ticket fields as before');
+    assert.deepEqual(Object.keys(gone.items.find((t) => t.id === t1.id)).sort(), ['acc', 'ghiChu', 'id', 'luc', 'ngay', 'phanHoi', 'qua', 'server', 'st']);
+    assert.deepEqual(json(await pget('p3', '/api/phieu/su-kien')).lichSuDaDong, [], 'a player without entries has no closed history');
+    assert.ok(!('lichSuDaDong' in json(await pget(null, '/api/phieu/su-kien'))), 'a visitor has none');
     expect(await pget('p1', '/api/phieu/toi'), 200, '/toi keeps working');
     expect(await sendTicket('p2', { suKien: 'khong-co-gi' }), 404, 'unknown event');
   } finally {
     expect(await eventPost('phieu-be-ngoan', { bat: true }), 200, 'on again');
   }
   assert.equal((await sendTicket('p2')).status, 201, 'sends again once it is back on');
-  ok('switched off: sending → 403 with the reason, hidden from new players and visitors, read-only history for a player with tickets, /toi still works');
+  ok('switched off: sending → 403 with the reason, hidden from everyone, his tickets in lichSuDaDong, /toi still works');
 
   // ---------- adding events: names, ids, validation ----------
   const tName = `KT ${TAG} Quà Tết Đặc Biệt`;
@@ -225,9 +228,10 @@ try {
   expect(r, 403, 'not open'); assert.match(json(r).error, /chưa mở, mở lúc \d\d:\d\d ngày \d\d\/\d\d\/\d{4}/);
   expect(await eventPost(ev2.id, { moLuc: '', dongLuc: at(-3600e3) }), 200, 'closed an hour ago');
   assert.equal((await mine('p2')).some((e) => e.id === ev2.id), false, 'a closed event is hidden from a player without tickets');
+  assert.equal((await mine(null)).some((e) => e.id === ev2.id), false, 'and from a visitor');
   r = await sendTicket('p2', { suKien: ev2.id });
   expect(r, 403, 'closed'); assert.match(json(r).error, /đã đóng/);
-  ok('on but not open: listed to everyone as sap-mo with ISO +07:00 times, form refused with "mở lúc …"; closed: hidden unless the player has tickets, refused with the reason');
+  ok('on but not open: listed to everyone as sap-mo with ISO +07:00 times, form refused with "mở lúc …"; closed: hidden from everyone, refused with the reason');
 
   // ---------- a second ticket event: its own one-a-day ----------
   expect(await eventPost(ev2.id, { moLuc: at(-3600e3), dongLuc: at(86400e3) }), 200, 'open now');
@@ -262,6 +266,27 @@ try {
   assert.equal((await mine('p2')).find((e) => e.id === ev2.id).coTheGui, true);
   r = await sendTicket('p1', { suKien: ev2.id }); expect(r, 409, 'once only'); assert.match(json(r).error, /đã gửi phiếu cho sự kiện này/);
   expect(await eventPost(ev2.id, { gioiHan: 'moi-ngay' }), 200, 'ev2 daily again');
+  // ---------- the last 3 hours, closed events in the history, the code only on his own given ticket ----------
+  expect(await eventPost(ev2.id, { dongLuc: at(2 * 3600e3 + 30 * 60e3), code: `Q-${TAG}` }), 200, 'closes in 2.5 hours, no opening time needed');
+  const last3 = (await mine('p3')).find((e) => e.id === ev2.id);
+  assert.ok(last3 && last3.trangThai === 'dang-mo' && last3.open === true, 'still open inside the last 3 hours');
+  const leftMs = Date.parse(last3.dongLuc) - Date.parse(json(await pget('p3', '/api/phieu/su-kien')).bayGio);
+  assert.ok(leftMs > 2 * 3600e3 && leftMs < 3 * 3600e3, 'dongLuc is the data the banner counts down to');
+  assert.equal((await mine(null)).find((e) => e.id === ev2.id).dongLuc, last3.dongLuc, 'a visitor gets it too (the sign-in list)');
+  r = await sendTicket('p3', { suKien: ev2.id }); expect(r, 201, 'p3 sends inside the last 3 hours'); const t3 = json(r).item;
+  expect(await apost(DUYET, `/phieu-be-ngoan/${t3.id}`, { st: 'tra', phanHoi: 'Đã gửi' }), 200, 'given');
+  expect(await eventPost(ev2.id, { dongLuc: at(-60e3) }), 200, 'closed a minute ago');
+  assert.equal((await mine('p3')).some((e) => e.id === ev2.id), false, 'closed: not listed even though p3 has a ticket');
+  const hist3 = json(await pget('p3', '/api/phieu/su-kien')).lichSuDaDong;
+  assert.equal(hist3.length, 1); assert.deepEqual(hist3[0].suKien, { id: ev2.id, ten: `KT ${TAG} Quà Tết`, loai: 'phieu' });
+  assert.equal(hist3[0].items.length, 1); assert.equal(hist3[0].items[0].id, t3.id); assert.equal(hist3[0].items[0].code, `Q-${TAG}`, 'the code on his own given ticket is shown');
+  assert.ok(!text(await pget('p2', '/api/phieu/su-kien')).includes(`Q-${TAG}`) && !text(await pget('p1', '/api/phieu/su-kien')).includes(t3.id), 'nobody else sees his ticket or code');
+  assert.ok(!JSON.stringify(json(await pget('p3', '/api/phieu/su-kien')).suKien).includes(`Q-${TAG}`), 'the code is never in the public event');
+  expect(await sendTicket('p3', { suKien: ev2.id }), 403, 'closed: still refused');
+  expect(await eventPost(ev2.id, { dongLuc: at(86400e3), code: '' }), 200, 'open again');
+  assert.equal((await mine('p3')).some((e) => e.id === ev2.id), true); assert.deepEqual(json(await pget('p3', '/api/phieu/su-kien')).lichSuDaDong, []);
+  ok('last 3 hours: still dang-mo with dongLuc (no opening time needed); closed event hidden even with tickets, its items in lichSuDaDong (code only on his own given ticket), sending still 403');
+
   ok('second ticket event: its own tab and one-a-day, /toi stays on Phiếu Bé Ngoan, lists / CSV (named after the event) split by ?su-kien=, counts per event');
 
   // ---------- a picture event chosen with ?su-kien= ----------
@@ -300,6 +325,14 @@ try {
     expect(r, 200, 'bulk in one event');
     assert.deepEqual(json(r).ids, [], 'the bulk approval never leaves its event');
     expect(await apost(QL, `/qua-chia-se/${p1pic.id}`, { st: 'dat' }), 200, 'accept');
+    expect(await eventPost(ev3.id, { code: `P-${TAG}` }), 200, 'code on the picture event');
+    // a closed picture event: hidden, his pictures in lichSuDaDong (no code on a picture accepted before the code existed)
+    expect(await eventPost(ev3.id, { dongLuc: at(-60e3) }), 200, 'picture event closed');
+    assert.equal((await mine('s1')).some((e) => e.id === ev3.id), false, 'closed picture event not listed');
+    const gp = json(await pget('s1', '/api/phieu/su-kien')).lichSuDaDong.find((g) => g.suKien.id === ev3.id);
+    assert.ok(gp && gp.suKien.loai === 'anh' && gp.items.length === 1 && gp.items[0].id === p1pic.id && gp.items[0].st === 'dat', 'his picture is in lichSuDaDong');
+    assert.ok(!('email' in gp.items[0]) && !('code' in gp.items[0]));
+    expect(await eventPost(ev3.id, { dongLuc: '', code: '' }), 200, 'picture event open again');
     r = await aget(QL, `/qua-chia-se/csv?su-kien=${ev3.id}`);
     expect(r, 200, 'csv'); assert.ok(r.headers['content-disposition'].includes(`filename="${ev3.id}-`));
     assert.ok(text(r).includes(emailOf('s1')) && text(r).includes('Quà thử') && !text(r).includes('Gói quà chia sẻ'), 'the gift name is the event’s');

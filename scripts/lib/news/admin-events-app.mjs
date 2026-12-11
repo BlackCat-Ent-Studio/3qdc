@@ -47,6 +47,12 @@ export function adminEvents(K) {
 
   const loadEvents = () => api('GET', '/su-kien');
 
+  // Closing is announced to players for 3 hours: an open event whose closing time is less than 3 hours away shows the countdown strip on the
+  // player page. Times here are Vietnam time as "YYYY-MM-DDTHH:mm" (the admin's clock + 7 hours, read as UTC).
+  const CLOSE_NOTICE_MS = 3 * 3600e3;
+  const vnMinute = (offsetMs) => new Date(Date.now() + 7 * 3600e3 + offsetMs).toISOString().slice(0, 16);
+  const closingSoon = (e) => e.bat && e.trangThai === 'dang-mo' && Boolean(e.dongLuc) && e.dongLuc.slice(0, 16) <= vnMinute(CLOSE_NOTICE_MS);
+
   // ---------- Quà chia sẻ: review ----------
   // Judge by hand: open the picture, then Đạt or Không đạt (with a short reply the player reads). Many waiting pictures at once:
   // tick them (or "Chọn tất cả đang hiện") and approve the ticked ones in one go.
@@ -437,16 +443,16 @@ ${full ? `<div class="sh-r"><button type="button" class="sh-btn" id="qc-blocks">
     function listView() {
       const rows = d.items.slice().sort((a, b) => a.thuTu - b.thuTu);
       $('main').innerHTML = `${K.gameHead(g, 'sukien')}
-<div class="sh-toolbar pt-toolbar"><p class="pt-intro">Mỗi sự kiện là một tab trên trang phiếu của người chơi. Công tắc bật hoặc tắt từng sự kiện; sự kiện tắt không hiện với người chưa tham gia, người đã gửi vẫn xem được lịch sử.</p>
+<div class="sh-toolbar pt-toolbar"><p class="pt-intro">Mỗi sự kiện là một tab trên trang phiếu của người chơi. Công tắc bật hoặc tắt từng sự kiện; sự kiện tắt hoặc đã đóng bị ẩn với mọi người, người đã gửi vẫn xem lại phần của mình trong tab Lịch sử.</p>
 <div class="sh-r"><button type="button" class="sh-btn sh-btn-primary" id="ev-add">${P.plus} Thêm sự kiện</button></div></div>
 <div class="sh-card sh-tbl-wrap"><table class="sh-table pt-table ev-table"><thead><tr><th>Sự kiện</th><th>Trạng thái</th><th>Thời gian</th><th>Giới hạn</th><th>Code</th><th>Số gửi</th><th class="t-r">Bật / sửa</th></tr></thead><tbody>
 ${rows.map((e) => `<tr data-id="${esc(e.id)}"><td class="ev-name"><b>${esc(e.ten)}</b><small>${esc(kindName(e.loai))} · <span class="sh-mono">${esc(e.id)}</span></small></td>
 <td>${stateChip(e)}</td>
-<td class="ev-when"><span>${e.moLuc ? 'Mở ' + fmtTime(e.moLuc) : 'Mở ngay khi bật'}</span><span>${e.dongLuc ? 'Đóng ' + fmtTime(e.dongLuc) : 'Không hẹn đóng'}</span></td>
+<td class="ev-when"><span>${e.moLuc ? 'Mở ' + fmtTime(e.moLuc) : 'Mở ngay khi bật'}</span><span>${e.dongLuc ? 'Đóng ' + fmtTime(e.dongLuc) : 'Không hẹn đóng'}</span>${closingSoon(e) ? '<span class="pt-warn">Đang báo người chơi sắp đóng</span>' : ''}</td>
 <td data-l="Giới hạn">${esc(LIMIT[e.gioiHan] || LIMIT['moi-ngay'])}</td>
 <td data-l="Code">${e.code ? `<span class="sh-badge sh-b-info">${P.key} Có code</span>` : '<span class="sh-faint">Không</span>'}</td>
 <td class="sh-num" data-l="Số gửi">${fmtNum(e.dem ? e.dem.tong : 0)}${e.dem && e.dem.cho ? ` <span class="pt-warn">(${fmtNum(e.dem.cho)} chờ)</span>` : ''}</td>
-<td><div class="sh-acts ev-acts"><button type="button" role="switch" class="ev-sw" aria-checked="${e.bat ? 'true' : 'false'}" data-bat="${esc(e.id)}" aria-label="Bật sự kiện ${esc(e.ten)}"><i></i></button><button type="button" class="sh-btn qc-btn" data-edit="${esc(e.id)}">${P.pen} Sửa</button></div></td></tr>`).join('')}
+<td><div class="sh-acts ev-acts">${closingSoon(e) ? `<button type="button" class="sh-btn qc-btn" data-uncl="${esc(e.id)}">Hủy đóng</button>` : ''}<button type="button" role="switch" class="ev-sw" aria-checked="${e.bat ? 'true' : 'false'}" data-bat="${esc(e.id)}" aria-label="Bật sự kiện ${esc(e.ten)}"><i></i></button><button type="button" class="sh-btn qc-btn" data-edit="${esc(e.id)}">${P.pen} Sửa</button></div></td></tr>`).join('')}
 ${rows.length ? '' : '<tr class="sh-empty-tr"><td colspan="7" class="sh-empty-cell"><h3>Chưa có sự kiện</h3><p>Bấm Thêm sự kiện.</p></td></tr>'}
 </tbody></table></div>`;
       K.paintHead();
@@ -554,17 +560,42 @@ ${field('code', 'Code của sự kiện', `<input class="sh-input" id="f-code" m
       if (t.closest('#ev-cancel')) { mode = { m: 'list' }; listView(); return; }
       if ((b = t.closest('[data-kind]'))) { mode = { m: 'form', id: null, loai: b.getAttribute('data-kind') }; formView(); return; }
       if ((b = t.closest('[data-edit]'))) { mode = { m: 'form', id: b.getAttribute('data-edit') }; formView(); return; }
+      if ((b = t.closest('[data-uncl]'))) {
+        const ev = d.items.find((x) => x.id === b.getAttribute('data-uncl'));
+        if (!ev) return;
+        b.disabled = true;
+        const r = await api('POST', `/su-kien/${ev.id}`, { dongLuc: '' });
+        if (stale()) return;
+        if (!r.ok) { b.disabled = false; if (r.status !== 401) toast(r.data.error || 'Không hủy được giờ đóng.'); return; }
+        toast(`Đã hủy đóng “${ev.ten}”`);
+        if (await load()) listView();
+        return;
+      }
       if ((b = t.closest('[data-bat]'))) {
         const id = b.getAttribute('data-bat');
         const ev = d.items.find((x) => x.id === id);
         if (!ev) return;
         const want = b.getAttribute('aria-checked') !== 'true';
-        b.disabled = true;
-        const r = await api('POST', `/su-kien/${id}`, { bat: want });
-        if (stale()) return;
-        if (!r.ok) { b.disabled = false; if (r.status !== 401) toast(r.data.error || 'Không đổi được công tắc.'); return; }
-        toast(`${want ? 'Đã bật' : 'Đã tắt'} “${ev.ten}”`);
-        if (await load()) listView();
+        // an event that is open, with no closing time inside the next 3 hours: ask whether to announce the closing first
+        const patch = async (body, done) => {
+          b.disabled = true;
+          const r = await api('POST', `/su-kien/${id}`, body);
+          if (stale()) return;
+          if (!r.ok) { b.disabled = false; if (r.status !== 401) toast(r.data.error || 'Không đổi được công tắc.'); return; }
+          toast(done);
+          if (await load()) listView();
+        };
+        if (!want && ev.bat && ev.trangThai === 'dang-mo' && !closingSoon(ev)) {
+          let choice = 'now';
+          K.openOverlay(`<div class="sh-dlg" role="alertdialog" aria-modal="true" aria-labelledby="ev-cl-t"><div class="sh-dlg-b"><h2 id="ev-cl-t">Tắt “${esc(ev.ten)}”?</h2><p>Báo trước thì người chơi thấy dòng cảnh báo đếm ngược 3 giờ rồi sự kiện tự đóng. Tắt ngay thì sự kiện đóng luôn.</p></div>
+<div class="sh-dlg-f ev-cl-f"><button type="button" class="sh-btn" data-act="ovClose">Thôi</button><button type="button" class="sh-btn" data-act="ovOk" data-choice="now">Tắt ngay</button><button type="button" class="sh-btn sh-btn-primary" data-act="ovOk" data-choice="soon" data-autofocus>Đóng sau 3 giờ, báo người chơi</button></div></div>`, () => {
+            if (choice === 'soon') patch({ dongLuc: vnMinute(CLOSE_NOTICE_MS) }, `Đã hẹn đóng “${ev.ten}” sau 3 giờ`);
+            else patch({ bat: false }, `Đã tắt “${ev.ten}”`);
+          });
+          $('#overlay').querySelectorAll('[data-choice]').forEach((x) => x.addEventListener('click', () => { choice = x.getAttribute('data-choice'); }));
+          return;
+        }
+        patch({ bat: want }, `${want ? 'Đã bật' : 'Đã tắt'} “${ev.ten}”`);
       }
     });
   }

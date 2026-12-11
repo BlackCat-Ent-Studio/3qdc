@@ -69,6 +69,7 @@ export const EVENTS_CSS = `
 .ev-when{font-size:var(--text-sm);color:var(--tx-2)}
 .ev-when span{display:block;white-space:nowrap}
 .ev-acts{align-items:center}
+.ev-cl-f{flex-wrap:wrap}
 .ev-sw{position:relative;flex:none;width:48px;height:28px;padding:0;border:1px solid var(--border-strong);border-radius:999px;background:var(--surface-2);cursor:pointer;transition:background .15s,border-color .15s}
 .ev-sw::after{content:"";position:absolute;inset:-9px -5px}
 .ev-sw i{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:var(--tx-3);transition:transform .15s var(--ease),background .15s}
@@ -116,6 +117,7 @@ export const EVENTS_CSS = `
   .ev-table td{font-size:var(--text-sm)}
   .ev-when span{white-space:normal}
   .ev-acts{justify-content:space-between}
+  .ev-cl-f .sh-btn{flex:1 1 100%}
   .ev-sw{width:56px;height:32px}
   .ev-sw i{width:26px;height:26px}
   .ev-sw[aria-checked="true"] i{transform:translateX(24px)}
