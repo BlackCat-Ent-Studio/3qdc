@@ -480,7 +480,7 @@ ${field('thuTu', 'Thứ tự tab', `<input class="sh-input ev-num" id="f-thuTu" 
 ${Object.keys(LIMIT).map((v) => `<label class="ev-opt"><input type="radio" name="gioiHan" value="${v}"${(e.gioiHan || 'moi-ngay') === v ? ' checked' : ''}><span>${LIMIT[v]}</span></label>`).join('')}
 <div class="ev-err" data-err="gioiHan" role="alert" hidden></div>
 <p class="ev-help">${loai === 'anh' ? 'Mỗi ngày: mỗi Gmail và mỗi nhân vật gửi 1 ảnh mỗi ngày. 1 lần: chỉ một ảnh cả sự kiện.' : 'Mỗi ngày: mỗi Gmail gửi 1 phiếu mỗi ngày. 1 lần: chỉ một phiếu cả sự kiện.'}</p></fieldset>
-${field('code', 'Code của sự kiện', `<input class="sh-input" id="f-code" maxlength="64" value="${esc(e.code)}" autocomplete="off" spellcheck="false">`, 'Mã code được ghi vào phiếu lúc bấm Đạt. Đổi code chỉ áp dụng cho phiếu duyệt sau đó.' + (cur && cur.code ? '<br><button type="button" class="sh-btn sh-btn-ghost" id="ev-apply">Áp code này cho các phiếu đã duyệt hôm nay</button>' : ''))}
+${field('code', 'Code của sự kiện', `<input class="sh-input" id="f-code" maxlength="64" value="${esc(e.code)}" autocomplete="off" spellcheck="false">`, 'Mã code được ghi vào phiếu lúc bấm Đạt. Đổi code chỉ áp dụng cho phiếu duyệt sau đó.' + (cur && cur.code ? '<br><button type="button" class="sh-btn" id="ev-apply" style="margin-top:8px">Áp code này cho các phiếu đã duyệt hôm nay</button>' : ''))}
 <div class="ev-foot"><button type="button" class="sh-btn qc-btn" id="ev-cancel2">Huỷ</button><button type="submit" class="sh-btn sh-btn-primary qc-btn" id="ev-save">${cur ? 'Lưu thay đổi' : 'Tạo sự kiện'}</button></div>
 </form></div>`;
       K.paintHead();
