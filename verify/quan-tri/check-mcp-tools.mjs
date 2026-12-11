@@ -68,6 +68,11 @@ put(root, 'he-thong/mcp-tokens.json', JSON.stringify([
 const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const ticket = (id, email, acc) => ({ id, email, ten: 'Người Chơi', acc, server: 'S1', qua: ['Quà thử'], ghiChu: 'ghi chú thử', luc: `${today}T08:00:00+07:00`, ngay: today, st: 'cho', phanHoi: '' });
 put(root, 'games/3qdc/phieu-be-ngoan/phieu.json', JSON.stringify({ items: [ticket('tk0000000001', 'nguoi.choi.mot@example.com', 'nv1'), ticket('tk0000000002', 'nguoi.choi.hai@example.com', 'nv2'), ticket('tk0000000003', 'nguoi.choi.ba@example.com', 'nv3'), ticket('tk0000000004', 'nguoi.choi.bon@example.com', 'nv4')] }));
+// Quà chia sẻ: three pictures with the scanner's results written by hand (clean / unscanned / 18+)
+const share = (id, email, acc) => ({ id, suKien: 'qua-chia-se', luc: `${today}T09:00:00+07:00`, email, ten: '', acc, accKey: acc.toLowerCase(), server: 'S1', anh: `${id}.png`, bytes: 10, st: 'cho', phanHoi: '', xuLyBoi: '', xuLyLuc: '' });
+put(root, 'games/3qdc/phieu-be-ngoan/chia-se.json', JSON.stringify({ items: [share('cs0000000001', 'chia.se.mot@example.com', 'cs1'), share('cs0000000002', 'chia.se.hai@example.com', 'cs2'), share('cs0000000003', 'chia.se.ba@example.com', 'cs3')] }));
+put(root, 'games/3qdc/phieu-be-ngoan/chia-se-quet/cs0000000001.json', JSON.stringify({ phash: 'a', nsfw: 0.01, chuKhoa: ['chia se'], trungVoi: [], xem: 'cs0000000001.xem.webp', luc: `${today}T09:00:05+07:00` }));
+put(root, 'games/3qdc/phieu-be-ngoan/chia-se-quet/cs0000000003.json', JSON.stringify({ phash: 'b', nsfw: 0.9, chuKhoa: ['share'], trungVoi: [], xem: 'cs0000000003.xem.webp', luc: `${today}T09:00:06+07:00` }));
 const PHONES = ['0912000001', '0912000002', '0912000003'];
 put(root, 'games/3qdc/dang-ky-som/dang-ky.jsonl', PHONES.map((sdt, i) => JSON.stringify({ sdt, luc: `2026-11-0${i + 1}T10:00:00+07:00`, ip: '203.0.113.5', nguon: 'thu' })).join('\n') + '\n');
 
@@ -132,12 +137,13 @@ const NEWS_DUYET = [...NEWS_VIET, 'dang_bai', 'go_bai', 'tra_lai', 'xoa_bai'];
 const TRASH = ['khoi_phuc', 'thung_rac'];
 const TICKET_DUYET = ['tra_qua', 'tu_choi', 'xem_phieu'];
 const TICKET_QL = [...TICKET_DUYET, 'dua_ve_cho', 'xoa_phieu', 'xuat_csv_phieu'];
+const SHARE = ['dat_qua_chia_se', 'khong_dat_qua_chia_se', 'xem_qua_chia_se']; // Quà chia sẻ: same rights as the tickets (duyet)
 const SIGNUP = ['ds_dang_ky', 'sua_moc', 'thong_ke_dang_ky', 'xoa_dang_ky', 'xuat_csv_dang_ky'];
 const MUSIC = ['ds_nhac', 'tai_nhac_tu_link', 'xoa_nhac'];
 const OWNER = ['cap_quyen', 'ds_game', 'tao_link_moi', 'thu_quyen', 'xem_quyen'];
 const BXH = ['cap_nhat_bxh', 'xem_bxh']; // leaderboards of hoanmythegioi: an owner has them, a 3qdc game manager does not
 const sorted = (...lists) => [...new Set(lists.flat())].sort();
-const WORK_ALL = sorted(NEWS_DUYET, TRASH, TICKET_QL, SIGNUP, MUSIC);
+const WORK_ALL = sorted(NEWS_DUYET, TRASH, TICKET_QL, SHARE, SIGNUP, MUSIC);
 
 // the three ticket tools exactly as they were before the other tools existed
 const REPLY = (extra) => ({ id: { type: 'string', pattern: '^[a-z0-9]{6,20}$', description: 'Mã phiếu (id) lấy từ xem_phieu.' }, ...extra });
@@ -182,16 +188,16 @@ try {
   assert.equal(initial.serverInfo.name, '3qdc-quan-tri');
   assert.match(initial.instructions, /tra_qua/);
   assert.doesNotMatch(initial.instructions, /thung_rac|ds_dang_ky|dang_bai/, 'a ticket reviewer is told nothing about parts they cannot use');
-  assert.deepEqual(await toolNames(CODES.dongvu), TICKET_DUYET);
-  assert.deepEqual(await listTools(CODES.dongvu), OLD_TICKET_TOOLS, 'a ticket reviewer sees the three old tools unchanged (names, wording, parameters)');
-  ok('a code with only "duyet phiếu" lists exactly the 3 old tools, identical in name, wording and parameters');
+  assert.deepEqual(await toolNames(CODES.dongvu), sorted(TICKET_DUYET, SHARE));
+  assert.deepEqual((await listTools(CODES.dongvu)).filter((t) => TICKET_DUYET.includes(t.name)), OLD_TICKET_TOOLS, 'a ticket reviewer still sees the three old tools unchanged (names, wording, parameters)');
+  ok('a code with only "duyet phiếu" lists the 3 old tools identical in name, wording and parameters, plus the 3 tools of Quà chia sẻ');
 
   assert.deepEqual(await toolNames(CODES.viet), NEWS_VIET);
   assert.deepEqual(await toolNames(CODES.duyet), sorted(NEWS_DUYET, TRASH));
-  assert.deepEqual(await toolNames(CODES.pql), sorted(TICKET_QL, TRASH));
+  assert.deepEqual(await toolNames(CODES.pql), sorted(TICKET_QL, SHARE, TRASH));
   assert.deepEqual(await toolNames(CODES.dk), sorted(SIGNUP, TRASH));
   assert.deepEqual(await toolNames(CODES.nh), sorted(MUSIC, TRASH));
-  assert.deepEqual(await toolNames(CODES.nhieu), sorted(NEWS_DUYET, TICKET_QL, TRASH));
+  assert.deepEqual(await toolNames(CODES.nhieu), sorted(NEWS_DUYET, TICKET_QL, SHARE, TRASH));
   assert.deepEqual(await toolNames(CODES.quanly), WORK_ALL);
   assert.deepEqual(await toolNames(CODES.ownerPlain), sorted(WORK_ALL, BXH), 'an owner code without scope has every work tool and no owner tool');
   assert.deepEqual(await toolNames(CODES.ownerScoped), sorted(WORK_ALL, BXH, OWNER), 'an owner code with scope has every tool plus the 5 owner tools');
@@ -330,6 +336,21 @@ try {
   await done(CODES.pql, 'khoi_phuc', { phan: 'phieu-be-ngoan', key: 'tk0000000003' });
   assert.match(say(await done(CODES.pql, 'xem_phieu', { trang_thai: 'tat-ca' })), /tk0000000003/);
   ok('tickets: reviewer tools as before (no email); manager sees email, puts back, exports CSV, deletes into the trash and restores');
+
+  // ---------- Quà chia sẻ ----------
+  const seenShare = await done(CODES.dongvu, 'xem_qua_chia_se');
+  assert.ok(!/@|email/i.test(say(seenShare) + JSON.stringify(seenShare.structuredContent)), 'a reviewer never sees email addresses of the pictures');
+  assert.match(say(seenShare), /Mã cs0000000001 .*nhóm Sạch/);
+  assert.match(say(seenShare), /Mã cs0000000002 .*nhóm Xem kỹ[\s\S]*chưa quét/);
+  assert.match(say(seenShare), /Mã cs0000000003 .*nhóm Nhạy cảm/);
+  assert.match(say(await done(CODES.pql, 'xem_qua_chia_se', { nhom: 'sach' })), /Email: chia\.se\.mot@example\.com/, 'a manager sees the email');
+  await refusedWith(CODES.dongvu, 'khong_dat_qua_chia_se', { id: 'cs0000000002' }, /lý do/);
+  await refusedWith(CODES.dongvu, 'dat_qua_chia_se', { id: 'KHONG-HOP-LE' }, /Mã ảnh không hợp lệ/);
+  assert.match(say(await done(CODES.dongvu, 'dat_qua_chia_se', { id: 'cs0000000001' })), /Đạt/);
+  await refusedWith(CODES.dongvu, 'khong_dat_qua_chia_se', { id: 'cs0000000001', phan_hoi: 'x' }, /đã được xử lý trước đó/);
+  await done(CODES.dongvu, 'khong_dat_qua_chia_se', { id: 'cs0000000002', phan_hoi: 'Ảnh không có nội dung chia sẻ' });
+  for (const name of ['xem_qua_chia_se', 'dat_qua_chia_se', 'khong_dat_qua_chia_se']) await noTool(CODES.viet, name, { id: 'cs0000000003' });
+  ok('Quà chia sẻ: reviewer tools show the scanner labels without email, manager sees email, only a waiting picture is judged, no right → no tool');
 
   // ---------- early sign-ups ----------
   const stat = await done(CODES.dk, 'thong_ke_dang_ky');
@@ -474,7 +495,7 @@ try {
   ok('links: a real picture and song are fetched with the web limits and checks; song delete → trash → restore → web purge');
 
   // ---------- taking a right away removes the tools at once ----------
-  assert.deepEqual(await toolNames(CODES.nhieu), sorted(NEWS_DUYET, TICKET_QL, TRASH));
+  assert.deepEqual(await toolNames(CODES.nhieu), sorted(NEWS_DUYET, TICKET_QL, SHARE, TRASH));
   const gone = await done(CODES.ownerScoped, 'thu_quyen', { username: 'nhieu', game: '3qdc', phan: 'phieu-be-ngoan' });
   assert.ok(!say(gone).includes('phieu-be-ngoan ['));
   assert.deepEqual(await toolNames(CODES.nhieu), sorted(NEWS_DUYET, TRASH), 'the ticket tools are gone from the very next list');
@@ -502,6 +523,7 @@ try {
   must('tin-tuc-tai-anh', 'viet (Claude)'); must('tin-tuc-dang', 'duyet (Claude)'); must('tin-tuc-tra-lai', 'duyet (Claude)'); must('tin-tuc-go-bai', 'duyet (Claude)');
   must('thung-rac-xoa', 'duyet (Claude)'); must('thung-rac-khoi-phuc', 'duyet (Claude)'); must('thung-rac-xoa', 'pql (Claude)'); must('thung-rac-xoa', 'dk (Claude)'); must('thung-rac-xoa', 'nh (Claude)');
   must('thung-rac-khoi-phuc', 'pql (Claude)'); must('thung-rac-khoi-phuc', 'dk (Claude)'); must('thung-rac-khoi-phuc', 'nh (Claude)');
+  must('qua-chia-se-dat', 'dongvu (Claude)'); must('qua-chia-se-khong-dat', 'dongvu (Claude)'); must('xem-email-qua-chia-se', 'pql (Claude)');
   must('phieu-tra-qua', 'dongvu (Claude)'); must('phieu-tu-choi', 'dongvu (Claude)'); must('phieu-dua-ve-cho', 'pql (Claude)');
   must('xem-email-phieu', 'pql (Claude)'); must('xuat-csv-phieu', 'pql (Claude)');
   must('xem-sdt-dang-ky', 'dk (Claude)'); must('xuat-csv-dang-ky', 'dk (Claude)'); must('xem-sdt-thung-rac', 'dk (Claude)'); must('dang-ky-sua-moc', 'dk (Claude)');

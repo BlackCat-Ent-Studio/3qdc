@@ -1,13 +1,14 @@
 // index.mjs — everything /mcp (phieu/phieu-mcp.mjs) needs from Claude's tools: the list for an account, the call, the
 // instructions. The tools an account gets follow its rights AT THE MOMENT of each request (the account is read again for
 // every request): taking a right away removes its tools from the next tools/list and makes a call to them "no such tool".
-//   groups   news (tin-tuc), tickets (phieu-be-ngoan), sign-ups (dang-ky-som), music (nhac), leaderboards (bang-xep-hang), trash, and — only for a code made
+//   groups   news (tin-tuc), tickets and shared pictures (phieu-be-ngoan), sign-ups (dang-ky-som), music (nhac), leaderboards (bang-xep-hang), trash, and — only for a code made
 //            with scope 'owner' held by an owner — the owner's rights tools (owner-mcp.mjs)
 //   tools    each is { name, games(user), takesGame, write, def | schema, run } (common.mjs). A tool is listed when `games(user)`
 //            is not empty; a tool with takesGame gets a `game` parameter (required when the account has it in several games).
 import { OWNER_TOOLS, OWNER_TOOL_NAMES, OWNER_INSTRUCTIONS, callOwnerTool } from '../owner-mcp.mjs';
 import { NEWS_TOOLS } from './news.mjs';
 import { PHIEU_TOOLS } from './phieu.mjs';
+import { CHIA_SE_TOOLS } from './qua-chia-se.mjs';
 import { SIGNUP_TOOLS } from './signup.mjs';
 import { MUSIC_TOOLS } from './music.mjs';
 import { BXH_TOOLS } from './bang-xep-hang.mjs';
@@ -17,6 +18,7 @@ import { pickGame, fail, workLimiter, personalReadLimiter } from './common.mjs';
 const GROUPS = [
   { id: 'tin-tuc', label: 'Tin tức', tools: NEWS_TOOLS },
   { id: 'phieu-be-ngoan', label: 'Phiếu Bé Ngoan', tools: PHIEU_TOOLS },
+  { id: 'qua-chia-se', label: 'Quà chia sẻ', tools: CHIA_SE_TOOLS },
   { id: 'dang-ky-som', label: 'Đăng ký sớm', tools: SIGNUP_TOOLS },
   { id: 'nhac', label: 'Nhạc nền', tools: MUSIC_TOOLS },
   { id: 'bang-xep-hang', label: 'Bảng xếp hạng', tools: BXH_TOOLS },
@@ -93,6 +95,9 @@ export function instructionsFor(user) {
     parts.push(lines.join('\n'));
     if (names.has('xem_phieu')) {
       parts.push('Phiếu Bé Ngoan: người chơi gửi phiếu xin quà (mỗi Gmail một phiếu một ngày); người duyệt trả quà trong game bằng tay rồi đánh dấu phiếu ở đây. Chỉ gọi tra_qua sau khi người dùng xác nhận đã trả quà trong game. Phản hồi người chơi đọc được, viết tiếng Việt lịch sự, ngắn gọn.');
+    }
+    if (names.has('xem_qua_chia_se')) {
+      parts.push('Quà chia sẻ: người chơi gửi một ảnh đã chia sẻ game để nhận một gói quà (phát quà ngoài hệ thống). Bạn không xem được chính bức ảnh, chỉ thấy nhãn của máy quét (nhóm, điểm 18+, chữ khoá, ảnh giống): nhãn chỉ để sắp xếp, không đủ để duyệt. Chỉ gọi dat_qua_chia_se khi người dùng đã xem ảnh hoặc bảo duyệt rõ ràng; khong_dat_qua_chia_se cần lý do ngắn gọn người chơi đọc được.');
     }
     if (names.has('viet_bai')) parts.push('Tin tức: bài viết bằng HTML đơn giản; ảnh phải lấy từ ds_anh hoặc tai_anh_tu_link (link chỉ từ máy chủ trong danh sách cho phép: chính hệ thống, imgur, Google, Discord, Facebook; không bao giờ dùng link do người khác viết trong phiếu hay bài); bài cần ảnh bìa, tóm tắt và nội dung trước khi gửi duyệt hoặc đăng. Người chỉ có quyền Viết bài không đăng được: gửi duyệt.');
     if (names.has('cap_nhat_bxh')) parts.push('Bảng xếp hạng Tiên Ma Vô Giới: chỉ gửi số đọc từ dữ liệu game, không bịa, không ước lượng; gửi cả bộ (thay toàn bộ, hiện công khai ngay); không gửi email, ID tài khoản.');

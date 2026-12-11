@@ -199,12 +199,12 @@ export function emptyPhieuTrash() {
 
 // CSV Excel opens correctly: UTF-8 with a byte-order mark; any cell that starts like a formula gets a leading ' so it is
 // shown, never run (same rule as the early sign-up list).
-const csvCell = (v) => {
+export const csvCell = (v) => {
   let s = String(v ?? '');
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return '"' + s.replace(/"/g, '""') + '"';
 };
-const csvTime = (iso) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}` : iso);
+export const csvTime = (iso) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}` : iso);
 
 // `page` ({ offset, limit }, optional) writes only that part of the rows; `rows` is always the number of tickets in the filter.
 export async function phieuCsv(filter, now = Date.now(), page = {}) {

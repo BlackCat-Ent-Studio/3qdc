@@ -29,12 +29,12 @@ export const MODULES = {
     paths: ['/anh', '/bai', '/thung-rac'],
   }, tinTuc),
   'phieu-be-ngoan': part('phieu-be-ngoan', 'Phiếu Bé Ngoan', {
-    perms: { duyet: 'Xem phiếu (không email), trả quà hoặc từ chối', 'quan-ly': 'Xem email, tải CSV, xoá phiếu' },
+    perms: { duyet: 'Xem phiếu và ảnh chia sẻ (không email), trả quà hoặc từ chối, duyệt Đạt / Không đạt', 'quan-ly': 'Xem email, tải CSV, xoá phiếu, chặn Gmail và cài đặt sự kiện chia sẻ' },
     implies: { 'quan-ly': ['duyet'] },
     short: { duyet: 'Duyệt phiếu', 'quan-ly': 'Quản lý phiếu' },
-    menu: [['phieu', '#/phieu-be-ngoan', 'Phiếu Bé Ngoan', 'duyet']],
+    menu: [['phieu', '#/phieu-be-ngoan', 'Phiếu Bé Ngoan', 'duyet'], ['chiase', '#/qua-chia-se', 'Quà chia sẻ', 'duyet']],
     trash: TRASH_PERMS['phieu-be-ngoan'],
-    paths: ['/phieu-be-ngoan'],
+    paths: ['/phieu-be-ngoan', '/qua-chia-se'],
   }, phieu),
   'dang-ky-som': part('dang-ky-som', 'Đăng ký sớm', {
     perms: { 'quan-ly': 'Xem, tải, xoá danh sách đăng ký sớm và đặt mốc' },

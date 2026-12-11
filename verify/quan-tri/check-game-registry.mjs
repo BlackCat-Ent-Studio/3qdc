@@ -68,11 +68,11 @@ ok('tienmavogioi.com (and www, any case or port) opens Tiên Ma Vô Giới; an u
 });
 ok('menus by account', () => {
   const tabs = (user) => gamesOf(user).map((g) => [g.id, g.menu.map((m) => m[0]).join(',')]);
-  const all = new Set(['posts', 'trash', 'phieu', 'signup', 'music']);
+  const all = new Set(['posts', 'trash', 'phieu', 'chiase', 'signup', 'music']);
   assert.deepEqual(new Set(tabs({ role: 'owner' })[0][1].split(',')), all);
   assert.deepEqual(new Set(tabs({ role: 'member', grants: { '3qdc': '*' } })[0][1].split(',')), all);
   assert.deepEqual(tabs({ role: 'member', grants: { '3qdc': { 'tin-tuc': ['viet'] } } }), [['3qdc', 'posts']]);
-  assert.deepEqual(tabs({ role: 'member', grants: { '3qdc': { 'phieu-be-ngoan': ['duyet'] } } }), [['3qdc', 'phieu']]);
+  assert.deepEqual(tabs({ role: 'member', grants: { '3qdc': { 'phieu-be-ngoan': ['duyet'] } } }), [['3qdc', 'phieu,chiase']]);
   assert.deepEqual(tabs({ role: 'pending', grants: { '3qdc': '*' } }), []);
   // a game is listed for whoever has rights in it, with the menu of its parts; others do not see it
   assert.deepEqual(tabs({ role: 'member', grants: { skystory: '*' } }), [['skystory', 'posts,music,trash']]);

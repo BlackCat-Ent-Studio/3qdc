@@ -19,6 +19,7 @@ const TYPES = {
   'image/png': { ext: 'png', ok: (b) => b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
   'image/webp': { ext: 'webp', ok: (b) => b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' },
 };
+export { TYPES as IMAGE_TYPES }; // the picture formats and their first-byte checks, shared with the pictures of "Quà chia sẻ"
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 // group 1 = the game id when the address names one (a game id is never four digits, so it cannot be mistaken for the year)
 export const UPLOAD_URL_RE = /^\/tin-tuc-anh\/(?:([a-z0-9-]+)\/)?(\d{4})\/(\d{2})\/([a-f0-9]{16})\.(jpg|png|webp)$/;

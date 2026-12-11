@@ -1,17 +1,20 @@
 // phieu-api.mjs — gift tickets from Phiếu Bé Ngoan: the list for one day and state, marking a ticket given / refused /
 // waiting again with a reply the player sees (`duyet`), the list as CSV and deleting a ticket into the trash
 // (`quan-ly` only: the CSV and the trash carry players' email addresses, which accounts with only `duyet` never see).
+// Everything under /qua-chia-se (the pictures players share for a gift) is in qua-chia-se-api.mjs, with the same two permissions.
 import { listPhieu, setStatus, phieuCsv, withoutEmail } from '../../phieu/phieu-store.mjs';
 import { STATES, REPLY_MAX } from '../../phieu/phieu-config.mjs';
 import { siteNow } from '../../news/news-files.mjs';
 import { send, oops } from '../api-http.mjs';
 import { moveToTrash } from '../trash.mjs';
 import { trashRoutes, webActor } from '../trash-api.mjs';
+import * as quaChiaSe from './qua-chia-se-api.mjs';
 
 // Returns true when it answered, false for an address it does not know.
 export async function api(ctx, req, res, path, body) {
   const { user, method } = ctx;
   if (!ctx.can('duyet')) { oops(res, 403, 'Chỉ Quản lý hoặc người Duyệt phiếu mới xem được Phiếu Bé Ngoan.'); return true; }
+  if (path === '/qua-chia-se' || path.startsWith('/qua-chia-se/')) return quaChiaSe.api(ctx, req, res, path, body);
   const onlyManager = (what) => { oops(res, 403, `Chỉ Quản lý mới ${what}.`); return true; };
   const seesEmail = ctx.can('quan-ly');
   if (path === '/phieu-be-ngoan/thung-rac' || path.startsWith('/phieu-be-ngoan/thung-rac/')) return trashRoutes(ctx, res, 'phieu-be-ngoan', path);

@@ -5,12 +5,16 @@
 //   /api/phieu/dang-xuat      POST: end the session
 //   /api/phieu/gui            POST {acc, server, qua[], ghiChu}: send today's ticket
 //   /api/phieu/dang-nhap-thu  POST {email}: test sign-in, only when PHIEU_DEV_LOGIN=1 (draft server)
+//   /api/phieu/chia-se        GET: the "Quà chia sẻ" event and my pictures · POST ?acc=&server= + the picture as the raw body: send one
 // The site's artwork (/3qdc-vi/...) is left to server.mjs; every other address on this host is a 404, so the editor
 // pages and the main site are never reachable through it.
 import { clientIp } from '../news/admin-auth.mjs';
 import { siteNow } from '../news/news-files.mjs';
 import { isPhieuHost, ORIGINS, GOOGLE_CLIENT_ID, DEV_LOGIN, SERVERS, cleanAcc, ACC_MAX, GIFTS_MAX, GIFT_MAX, NOTE_MAX } from './phieu-config.mjs';
 import { addPhieu, myPhieu, playerView } from './phieu-store.mjs';
+import { getSettings, myShares, isBlocked, mayShare, addShare, newShareId, playerShare } from './chia-se-store.mjs';
+import { receivePhoto, photoKind, drainBody, PHOTO_MAX } from './chia-se-photo.mjs';
+import { publicSettings } from './chia-se-config.mjs';
 import { verifyIdToken } from './google-token.mjs';
 import { startSession, endSession, currentPlayer } from './phieu-session.mjs';
 import { allowAttempt } from './phieu-limit.mjs';
@@ -56,6 +60,78 @@ async function postBody(req, res) {
   return body;
 }
 
+// The same checks as postBody for a POST whose body is a picture; → true to go on, false after an error answer has been sent.
+function guardPicturePost(req, res) {
+  const origin = String(req.headers.origin || '').replace(/\/+$/, '');
+  if (!origin || !ORIGINS.includes(origin)) { sendJson(req, res, 403, { error: 'Yêu cầu không đến từ trang Phiếu Bé Ngoan.' }); return false; }
+  if (!photoKind(req)) { sendJson(req, res, 415, { error: 'Chỉ nhận ảnh JPG, PNG hoặc WEBP.' }); return false; }
+  if (!allowAttempt(clientIp(req))) { sendJson(req, res, 429, { error: 'Bạn thao tác quá nhanh. Chờ vài phút rồi thử lại.' }, { 'Retry-After': '600' }); return false; }
+  return true;
+}
+
+// the sentence for a refusal of mayShare / addShare (`refused` is the code, `s` the event settings)
+function refusalText(refused, s) {
+  const at = (iso) => `${iso.slice(11, 16)} ngày ${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  if (refused === 'chua-mo') return `Sự kiện chia sẻ chưa mở${s.moLuc ? `, mở lúc ${at(s.moLuc)}` : ''}.`;
+  if (refused === 'da-dong') return 'Sự kiện chia sẻ đã đóng.';
+  if (refused === 'chan') return 'Gmail này không nhận quà chia sẻ được. Cần hỏi thêm thì liên hệ quản trị viên.';
+  return 'Sự kiện chia sẻ hiện chưa bật.';
+}
+
+// GET /api/phieu/chia-se: the event as the player may know it, and (signed in) the player's own pictures
+async function shareInfo(req, res) {
+  const settings = await getSettings();
+  const caiDat = publicSettings(settings);
+  const me = currentPlayer(req);
+  if (!me) return sendJson(req, res, 200, { caiDat, dangNhap: false });
+  const mine = await myShares(me.email);
+  const biChan = await isBlocked(me.email);
+  const holding = mine.find((t) => t.st !== 'khong');
+  const current = holding || mine[0];
+  return sendJson(req, res, 200, {
+    caiDat, dangNhap: true, email: me.email, biChan,
+    // the picture that holds the player's place, else the latest refused one (the page shows its reply and offers to send again)
+    phieu: current ? playerShare(current) : null,
+    lichSu: mine.map(playerShare),
+    coTheGui: caiDat.dangMo && !biChan && !holding,
+  });
+}
+
+// POST /api/phieu/chia-se?acc=&server=: one picture for the signed-in Gmail. Everything that can be refused is checked before
+// the picture is read from the connection, so a refused request costs no disk.
+async function shareSend(req, res) {
+  if (!guardPicturePost(req, res)) return;
+  const me = currentPlayer(req);
+  if (!me) return sendJson(req, res, 401, { error: 'Phiên đăng nhập đã hết. Đăng nhập lại để gửi ảnh.' });
+  if (Number(req.headers['content-length']) > PHOTO_MAX) {
+    const all = await drainBody(req); // read it so the phone can read the answer; a huge body is cut instead
+    return sendJson(req, res, 413, { error: 'Ảnh lớn hơn 5 MB. Hãy chụp lại hoặc giảm kích thước rồi gửi lại.' }, all ? {} : { Connection: 'close' });
+  }
+  const q = new URL(req.url, 'http://x').searchParams;
+  if (!String(q.get('acc') ?? '').trim()) return sendJson(req, res, 400, { error: 'Ghi tên nhân vật.', field: 'acc' });
+  const acc = cleanAcc(q.get('acc'));
+  if (!acc) return sendJson(req, res, 400, { error: `Tên nhân vật tối đa ${ACC_MAX} ký tự và không chứa ký tự ẩn.`, field: 'acc' });
+  const server = String(q.get('server') ?? '');
+  if (!SERVERS.some((s) => s.id === server && !s.an)) return sendJson(req, res, 400, { error: 'Chọn server.', field: 'server' });
+  const text = (c) => (c.by === 'email'
+    ? { status: 409, body: { error: 'Gmail này đã gửi ảnh chia sẻ rồi, mỗi Gmail chỉ nhận một gói quà.', item: playerShare(c.item) } }
+    : { status: 409, body: { error: 'Nhân vật này ở server này đã gửi ảnh chia sẻ rồi, mỗi nhân vật chỉ nhận một gói quà.', field: 'acc' } });
+  const answer = async (r) => {
+    if (r.refused) return sendJson(req, res, 403, { error: refusalText(r.refused, await getSettings()) });
+    const t = text(r.clash);
+    return sendJson(req, res, t.status, t.body);
+  };
+  const early = await mayShare(me.email, acc, server);
+  if (early) return answer(early);
+  const id = newShareId();
+  const photo = await receivePhoto(req, id);
+  if (photo.error) return sendJson(req, res, photo.status, { error: photo.error });
+  const r = await addShare({ id, email: me.email, ten: me.ten, acc, server, photo });
+  if (!r.item) return answer(r);
+  console.log(`[phieu] ${siteNow()} share ${r.item.id} sent (${r.item.bytes} bytes)`);
+  return sendJson(req, res, 201, { ok: true, item: playerShare(r.item) });
+}
+
 // The fields of a ticket, cleaned; → { fields } or { error, field }
 function readTicket(body) {
   if (!String(body.acc ?? '').trim()) return { field: 'acc', error: 'Đây là câu hỏi bắt buộc.' };
@@ -81,6 +157,11 @@ async function api(req, res, path) {
     if (!me) return sendJson(req, res, 200, { dangNhap: false, clientId: GOOGLE_CLIENT_ID, thu: DEV_LOGIN });
     const { homNay, lichSu } = await myPhieu(me.email);
     return sendJson(req, res, 200, { dangNhap: true, email: me.email, ten: me.ten, homNay: homNay && playerView(homNay), lichSu: lichSu.map(playerView), servers: SERVERS });
+  }
+  if (path === '/chia-se') {
+    if (get) return shareInfo(req, res);
+    if (req.method === 'POST') return shareSend(req, res);
+    return sendJson(req, res, 405, { error: 'Phương thức không hỗ trợ.' }, { Allow: 'GET, HEAD, POST' });
   }
   if (req.method !== 'POST') return sendJson(req, res, 405, { error: 'Phương thức không hỗ trợ.' }, { Allow: 'POST' });
 
