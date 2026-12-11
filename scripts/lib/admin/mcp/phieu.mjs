@@ -3,7 +3,10 @@
 //             had; a reviewer never sees players' email addresses. They only touch a ticket that is still waiting.
 //   quan-ly   also dua_ve_cho, xuat_csv_phieu, xoa_phieu, and xem_phieu shows the email address. Every time Claude shows email
 //             addresses or exports the CSV, the record of work (audit-log.mjs) gets a line.
-import { listPhieu, answerPhieu, setStatus, phieuCsv, withoutEmail } from '../../phieu/phieu-store.mjs';
+import { listPhieu, answerPhieu, setStatus, phieuCsv, withoutEmail, phieuCounts } from '../../phieu/phieu-store.mjs';
+import { allShares, eventOf } from '../../phieu/chia-se-store.mjs';
+import { listEvents, resolveEvent } from '../../phieu/su-kien-store.mjs';
+import { adminEvent, KINDS, TICKET_EVENT, EVENT_ID_RE } from '../../phieu/su-kien-config.mjs';
 import { STATES, REPLY_MAX, serverName } from '../../phieu/phieu-config.mjs';
 import { siteNow } from '../../news/news-files.mjs';
 import { can } from '../grants.mjs';
@@ -31,6 +34,7 @@ function describe(t, email = false) {
 }
 
 const FILTER_PROPS = {
+  su_kien: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,39}$', description: 'Mã sự kiện loại phiếu (xem ds_su_kien). Mặc định phieu-be-ngoan.' },
   ngay: { type: 'string', enum: ['hom-nay', 'hom-qua', 'tat-ca'], description: 'Ngày gửi: hôm nay, hôm qua, hoặc mọi ngày. Mặc định hom-nay.' },
   trang_thai: { type: 'string', enum: ['cho', 'tra', 'tu', 'tat-ca'], description: 'cho = đang chờ, tra = đã trả, tu = từ chối, tat-ca = mọi trạng thái. Mặc định cho.' },
 };
@@ -38,6 +42,15 @@ const filterOf = (args) => ({
   ngay: ['hom-nay', 'hom-qua', 'tat-ca'].includes(args.ngay) ? args.ngay : 'hom-nay',
   st: args.trang_thai === 'tat-ca' ? 'all' : Object.hasOwn(STATES, args.trang_thai || '') ? args.trang_thai : 'cho',
 });
+
+// The ticket event a call is about: phieu-be-ngoan unless `su_kien` names another ticket event. → { id } | { error } (a tool answer)
+async function ticketEvent(args) {
+  const want = typeof args.su_kien === 'string' ? args.su_kien.trim() : '';
+  if (!want || want === TICKET_EVENT) return { id: TICKET_EVENT };
+  if (!EVENT_ID_RE.test(want)) return { error: fail('Mã sự kiện không hợp lệ. Lấy mã từ ds_su_kien.') };
+  const r = await resolveEvent('phieu', want);
+  return r.event ? { id: r.event.id } : { error: fail(`${r.error} Lấy mã từ ds_su_kien.`) };
+}
 
 // tra_qua / tu_choi: the same code for both
 async function answer(ctx, args, name) {
@@ -59,6 +72,29 @@ async function answer(ctx, args, name) {
 
 export const PHIEU_TOOLS = [
   {
+    name: 'ds_su_kien', games: needs(PART, 'duyet'), takesGame: false,
+    def: {
+      title: 'Danh sách sự kiện',
+      description: 'Liệt kê các sự kiện của trang Phiếu Bé Ngoan: mã (dùng cho tham số su_kien của các công cụ xem phiếu và ảnh), loại (phieu = phiếu xin quà, anh = gửi ảnh nhận quà), tên, bật hay tắt, giờ mở / đóng, trạng thái và số phiếu đang chờ. Chỉ xem; bật, tắt hay sửa sự kiện chỉ làm được trên trang quản trị.',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    schema: { type: 'object', properties: {}, additionalProperties: false },
+    async run() {
+      const [events, tickets] = [await listEvents(), await phieuCounts()];
+      const waiting = new Map(tickets);
+      for (const t of await allShares()) {
+        const c = waiting.get(eventOf(t)) || { tong: 0, cho: 0 };
+        waiting.set(eventOf(t), { tong: c.tong + 1, cho: c.cho + (t.st === 'cho' ? 1 : 0) });
+      }
+      const NAMES = { tat: 'tắt', 'dang-mo': 'đang mở', 'sap-mo': 'sắp mở', 'da-dong': 'đã đóng' };
+      const items = events.map((e) => ({ ...adminEvent(e, Date.now(), false), cho: (waiting.get(e.id) || { cho: 0 }).cho }));
+      const lines = items.map((e) => `• ${e.id} · ${KINDS[e.loai]} · ${e.ten} · ${NAMES[e.trangThai]}${e.moLuc ? ` · mở ${fmt(e.moLuc)}` : ''}${e.dongLuc ? ` · đóng ${fmt(e.dongLuc)}` : ''} · đang chờ ${e.cho}`);
+      return text(`${items.length} sự kiện:\n${lines.join('\n')}`, {
+        structuredContent: { items: items.map((e) => ({ id: e.id, loai: e.loai, ten: e.ten, bat: e.bat, trangThai: e.trangThai, moLuc: e.moLuc, dongLuc: e.dongLuc, dangCho: e.cho })) },
+      });
+    },
+  },
+  {
     name: 'xem_phieu', games: needs(PART, 'duyet'), takesGame: false,
     def: {
       title: 'Xem phiếu Bé Ngoan',
@@ -69,12 +105,14 @@ export const PHIEU_TOOLS = [
     async run(ctx, args) {
       const ngay = filterOf(args).ngay;
       const st = filterOf(args).st;
+      const ev = await ticketEvent(args);
+      if (ev.error) return ev.error;
       const withEmail = seesEmail(ctx.user);
       if (withEmail) { const limited = refuseRead(ctx); if (limited) return limited; }
-      const d = await listPhieu({ ngay, st });
+      const d = await listPhieu({ ngay, st, suKien: ev.id });
       const shown = d.items.slice(0, LIST_MAX);
       const items = withEmail ? shown : shown.map(withoutEmail);
-      const head = `Ngày: ${{ 'hom-nay': 'hôm nay', 'hom-qua': 'hôm qua', 'tat-ca': 'mọi ngày' }[ngay]} · lọc: ${st === 'all' ? 'mọi trạng thái' : STATES[st]}. `
+      const head = `Sự kiện: ${ev.id}. Ngày: ${{ 'hom-nay': 'hôm nay', 'hom-qua': 'hôm qua', 'tat-ca': 'mọi ngày' }[ngay]} · lọc: ${st === 'all' ? 'mọi trạng thái' : STATES[st]}. `
         + `Trong ngày đã chọn: ${d.counts.all} phiếu (đang chờ ${d.counts.cho}, đã trả ${d.counts.tra}, từ chối ${d.counts.tu}). Tổng phiếu đang chờ mọi ngày: ${d.cho}.`;
       const more = d.items.length > LIST_MAX ? `\n(Còn ${d.items.length - LIST_MAX} phiếu nữa không hiện; thu hẹp bộ lọc.)` : '';
       const body = items.length ? items.map((t) => describe(t, withEmail)).join('\n') : 'Không có phiếu nào khớp.';
@@ -152,13 +190,15 @@ export const PHIEU_TOOLS = [
     async run(ctx, args) {
       const limited = refuseRead(ctx);
       if (limited) return limited;
-      const f = filterOf(args);
+      const ev = await ticketEvent(args);
+      if (ev.error) return ev.error;
+      const f = { ...filterOf(args), suKien: ev.id };
       const total = (await listPhieu(f)).items.length;
       const pages = Math.max(1, Math.ceil(total / CSV_PAGE));
       const page = Number.isInteger(args.trang) && args.trang >= 1 ? Math.min(args.trang, pages) : 1;
       const csv = await phieuCsv(f, Date.now(), { offset: (page - 1) * CSV_PAGE, limit: CSV_PAGE });
       const out = csv.text.slice(1);
-      await audit(ctx, 'xuat-csv-phieu', `${csv.rows} phiếu`, { phan: PART, chiTiet: `ngày ${f.ngay}, ${f.st}, trang ${page}/${pages}` });
+      await audit(ctx, 'xuat-csv-phieu', `${csv.rows} phiếu`, { phan: PART, chiTiet: `${ev.id}, ngày ${f.ngay}, ${f.st}, trang ${page}/${pages}` });
       return text(`CSV phiếu · tổng ${csv.rows} phiếu · trang ${page}/${pages}${page < pages ? ` (gọi lại với trang ${page + 1} để lấy tiếp)` : ''}:\n\n${out}`, { structuredContent: { tong: csv.rows, trang: page, soTrang: pages } });
     },
   },

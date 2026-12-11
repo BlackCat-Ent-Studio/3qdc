@@ -6,7 +6,8 @@
 //             and the work done through Claude or the trash (thung-rac-xoa / -khoi-phuc / -xoa-han / -don-sach, tin-*, phieu-*,
 //             dang-ky-*, nhac-*) and every time Claude looked at players' email addresses or phone numbers or exported a
 //             CSV (xem-email-phieu, xem-sdt-dang-ky, xuat-csv-phieu, xuat-csv-dang-ky, xem-sdt-thung-rac);
-//             the shared pictures of Quà chia sẻ: qua-chia-se-dat / -khong-dat / -ve-cho / -duyet-nhom / -chan / -bo-chan / -cai-dat,
+//             the shared pictures of Quà chia sẻ: qua-chia-se-dat / -khong-dat / -ve-cho / -duyet-nhom / -chan / -bo-chan,
+//             the events of the ticket page: su-kien-them / -sua / -bat / -tat,
 //             xuat-csv-qua-chia-se, xem-email-qua-chia-se (a blocked Gmail is written masked)
 //   doiTuong  the account / invite / code / item it was about (a phone number is written masked, never an email);
 //   truoc / sau  the rights before and after (when they changed)

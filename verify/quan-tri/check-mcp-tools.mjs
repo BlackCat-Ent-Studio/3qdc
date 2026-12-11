@@ -135,7 +135,8 @@ const publicStatus = async (slug) => (await req('GET', `/tin-tuc/${slug}`)).stat
 const NEWS_VIET = ['ds_anh', 'ds_bai', 'gui_duyet', 'link_tai_anh', 'rut_ve_nhap', 'tai_anh_tu_link', 'viet_bai', 'xem_bai'];
 const NEWS_DUYET = [...NEWS_VIET, 'dang_bai', 'go_bai', 'tra_lai', 'xoa_bai'];
 const TRASH = ['khoi_phuc', 'thung_rac'];
-const TICKET_DUYET = ['tra_qua', 'tu_choi', 'xem_phieu'];
+const TICKET_OLD = ['tra_qua', 'tu_choi', 'xem_phieu']; // the three tools a ticket reviewer has always had
+const TICKET_DUYET = [...TICKET_OLD, 'ds_su_kien']; // + the list of events (read only)
 const TICKET_QL = [...TICKET_DUYET, 'dua_ve_cho', 'xoa_phieu', 'xuat_csv_phieu'];
 const SHARE = ['dat_qua_chia_se', 'khong_dat_qua_chia_se', 'xem_qua_chia_se']; // Quà chia sẻ: same rights as the tickets (duyet)
 const SIGNUP = ['ds_dang_ky', 'sua_moc', 'thong_ke_dang_ky', 'xoa_dang_ky', 'xuat_csv_dang_ky'];
@@ -154,6 +155,7 @@ const OLD_TICKET_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        su_kien: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,39}$', description: 'Mã sự kiện loại phiếu (xem ds_su_kien). Mặc định phieu-be-ngoan.' },
         ngay: { type: 'string', enum: ['hom-nay', 'hom-qua', 'tat-ca'], description: 'Ngày gửi: hôm nay, hôm qua, hoặc mọi ngày. Mặc định hom-nay.' },
         trang_thai: { type: 'string', enum: ['cho', 'tra', 'tu', 'tat-ca'], description: 'cho = đang chờ, tra = đã trả, tu = từ chối, tat-ca = mọi trạng thái. Mặc định cho.' },
       },
@@ -189,8 +191,8 @@ try {
   assert.match(initial.instructions, /tra_qua/);
   assert.doesNotMatch(initial.instructions, /thung_rac|ds_dang_ky|dang_bai/, 'a ticket reviewer is told nothing about parts they cannot use');
   assert.deepEqual(await toolNames(CODES.dongvu), sorted(TICKET_DUYET, SHARE));
-  assert.deepEqual((await listTools(CODES.dongvu)).filter((t) => TICKET_DUYET.includes(t.name)), OLD_TICKET_TOOLS, 'a ticket reviewer still sees the three old tools unchanged (names, wording, parameters)');
-  ok('a code with only "duyet phiếu" lists the 3 old tools identical in name, wording and parameters, plus the 3 tools of Quà chia sẻ');
+  assert.deepEqual((await listTools(CODES.dongvu)).filter((t) => TICKET_OLD.includes(t.name)), OLD_TICKET_TOOLS, 'a ticket reviewer still sees the three old tools (names, wording, parameters; xem_phieu only gained su_kien)');
+  ok('a code with only "duyet phiếu" lists the 3 old tools (xem_phieu gained su_kien), ds_su_kien, plus the 3 tools of Quà chia sẻ');
 
   assert.deepEqual(await toolNames(CODES.viet), NEWS_VIET);
   assert.deepEqual(await toolNames(CODES.duyet), sorted(NEWS_DUYET, TRASH));

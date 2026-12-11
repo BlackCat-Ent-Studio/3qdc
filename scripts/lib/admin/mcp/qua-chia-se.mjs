@@ -5,6 +5,7 @@
 import { serverName } from '../../phieu/phieu-config.mjs';
 import { SHARE_STATES, SHARE_ID_RE, REPLY_MAX } from '../../phieu/chia-se-config.mjs';
 import { setShareState } from '../../phieu/chia-se-store.mjs';
+import { resolveEvent } from '../../phieu/su-kien-store.mjs';
 import { listReview, isShareState, isGroup } from '../../phieu/chia-se-review.mjs';
 import { GROUPS, GROUP_LABELS } from '../../phieu/chia-se-scan.mjs';
 import { siteNow } from '../../news/news-files.mjs';
@@ -62,18 +63,21 @@ export const CHIA_SE_TOOLS = [
       properties: {
         trang_thai: { type: 'string', enum: ['cho', 'dat', 'khong', 'tat-ca'], description: 'cho = đang chờ, dat = đạt, khong = không đạt, tat-ca = mọi trạng thái. Mặc định cho.' },
         nhom: { type: 'string', enum: [...GROUPS, 'tat-ca'], description: 'Nhóm của máy quét. Mặc định tat-ca.' },
+        su_kien: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,39}$', description: 'Mã sự kiện loại anh (xem ds_su_kien). Mặc định: sự kiện gửi ảnh đầu tiên đang bật.' },
       },
       additionalProperties: false,
     },
     async run(ctx, args) {
       const st = isShareState(args.trang_thai) ? args.trang_thai : args.trang_thai === 'tat-ca' ? 'all' : 'cho';
       const nhom = isGroup(args.nhom) ? args.nhom : 'all';
+      const found = await resolveEvent('anh', args.su_kien);
+      if (!found.event) return fail(`${found.error} Lấy mã từ ds_su_kien.`);
       const withEmail = seesEmail(ctx.user);
       if (withEmail) { const limited = refuseRead(ctx); if (limited) return limited; }
-      const d = await listReview({ st, nhom, withEmail });
+      const d = await listReview({ st, nhom, withEmail, suKien: found.event.id });
       const shown = d.items.slice(0, LIST_MAX);
       const c = d.counts;
-      const head = `Lọc: ${st === 'all' ? 'mọi trạng thái' : SHARE_STATES[st]}, nhóm ${nhom === 'all' ? 'mọi nhóm' : GROUP_LABELS[nhom]}. Tổng ảnh ${c.st.all} (đang chờ ${c.st.cho}, đạt ${c.st.dat}, không đạt ${c.st.khong}). `
+      const head = `Sự kiện: ${found.event.id}. Lọc: ${st === 'all' ? 'mọi trạng thái' : SHARE_STATES[st]}, nhóm ${nhom === 'all' ? 'mọi nhóm' : GROUP_LABELS[nhom]}. Tổng ảnh ${c.st.all} (đang chờ ${c.st.cho}, đạt ${c.st.dat}, không đạt ${c.st.khong}). `
         + `Trong lọc: ${GROUPS.map((g) => `${GROUP_LABELS[g]} ${c.nhom[g]}`).join(', ')}. Đang chờ thuộc nhóm sạch: ${d.choSach}.`;
       const more = d.items.length > LIST_MAX || d.more ? '\n(Còn ảnh nữa không hiện; thu hẹp bộ lọc.)' : '';
       const body = shown.length ? shown.map(describe).join('\n') : 'Không có ảnh nào khớp.';
@@ -82,7 +86,7 @@ export const CHIA_SE_TOOLS = [
         quet: { trangThai: t.quet.trangThai, nsfw: t.quet.nsfw, chuKhoa: t.quet.chuKhoa }, trungVoi: t.trungVoi.map((o) => o.id),
         ...(withEmail ? { email: t.email } : {}),
       }));
-      if (withEmail && shown.length) await audit(ctx, 'xem-email-qua-chia-se', `${shown.length} ảnh`, { phan: PART, chiTiet: `${st}, ${nhom}` });
+      if (withEmail && shown.length) await audit(ctx, 'xem-email-qua-chia-se', `${shown.length} ảnh`, { phan: PART, chiTiet: `${found.event.id}, ${st}, ${nhom}` });
       return text(`${head}\n\n${body}${more}`, { structuredContent: { dem: c, choSach: d.choSach, items: structured } });
     },
   },

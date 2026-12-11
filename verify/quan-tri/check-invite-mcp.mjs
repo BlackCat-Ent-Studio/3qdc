@@ -95,7 +95,7 @@ const say = (res) => res.content.map((x) => x.text).join('\n');
 const usersFile = () => JSON.parse(readFileSync(join(root, 'he-thong', 'users.json'), 'utf8'));
 const userOf = (name) => usersFile().find((u) => u.username === name);
 const auditLines = () => { try { return readFileSync(join(root, 'he-thong', 'nhat-ky-quyen.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-const TICKET_TOOLS = ['dat_qua_chia_se', 'khong_dat_qua_chia_se', 'tra_qua', 'tu_choi', 'xem_phieu', 'xem_qua_chia_se']; // the ticket tools and the 3 of Quà chia sẻ (same right)
+const TICKET_TOOLS = ['dat_qua_chia_se', 'ds_su_kien', 'khong_dat_qua_chia_se', 'tra_qua', 'tu_choi', 'xem_phieu', 'xem_qua_chia_se']; // the ticket tools and ds_su_kien and the 3 of Quà chia sẻ (same right)
 const OWNER_TOOLS = ['cap_quyen', 'ds_game', 'tao_link_moi', 'thu_quyen', 'xem_quyen'];
 const TV3 = { '3qdc': { 'tin-tuc': ['viet'] } };
 

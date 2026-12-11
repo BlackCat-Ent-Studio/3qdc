@@ -94,7 +94,7 @@ export function instructionsFor(user) {
     parts.push('Máy chủ quản trị của 3Q Đại Chiến. Bạn làm thay người dùng đúng những việc tài khoản của họ được làm trên trang quản trị; thu quyền thì công cụ tương ứng biến mất. Việc làm được:');
     parts.push(lines.join('\n'));
     if (names.has('xem_phieu')) {
-      parts.push('Phiếu Bé Ngoan: người chơi gửi phiếu xin quà (mỗi Gmail một phiếu một ngày); người duyệt trả quà trong game bằng tay rồi đánh dấu phiếu ở đây. Chỉ gọi tra_qua sau khi người dùng xác nhận đã trả quà trong game. Phản hồi người chơi đọc được, viết tiếng Việt lịch sự, ngắn gọn.');
+      parts.push('Phiếu Bé Ngoan: người chơi gửi phiếu xin quà (mỗi Gmail một phiếu một ngày); người duyệt trả quà trong game bằng tay rồi đánh dấu phiếu ở đây. Chỉ gọi tra_qua sau khi người dùng xác nhận đã trả quà trong game. Phản hồi người chơi đọc được, viết tiếng Việt lịch sự, ngắn gọn. Trang có nhiều sự kiện: ds_su_kien liệt kê, các công cụ xem nhận tham số su_kien (mặc định phieu-be-ngoan); bật, tắt sự kiện chỉ làm trên trang quản trị.');
     }
     if (names.has('xem_qua_chia_se')) {
       parts.push('Quà chia sẻ: người chơi gửi một ảnh đã chia sẻ game để nhận một gói quà (phát quà ngoài hệ thống). Bạn không xem được chính bức ảnh, chỉ thấy nhãn của máy quét (nhóm, điểm 18+, chữ khoá, ảnh giống): nhãn chỉ để sắp xếp, không đủ để duyệt. Chỉ gọi dat_qua_chia_se khi người dùng đã xem ảnh hoặc bảo duyệt rõ ràng; khong_dat_qua_chia_se cần lý do ngắn gọn người chơi đọc được.');

@@ -10,7 +10,9 @@ import { randomBytes } from 'node:crypto';
 import { readJson, writeJsonAtomic, siteNowSeconds } from '../news/news-files.mjs';
 import { DATA_DIR, serverName } from './phieu-config.mjs';
 import { csvCell, csvTime } from './phieu-store.mjs';
-import { SHARE_FILE, SETTINGS_FILE, BLOCK_FILE, SHARE_STATES, DEFAULT_EVENT, settingsDefault, checkSettings, eventOpen, accKey } from './chia-se-config.mjs';
+import { SHARE_FILE, BLOCK_FILE, SHARE_STATES, DEFAULT_EVENT, accKey } from './chia-se-config.mjs';
+import { eventOpen } from './su-kien-config.mjs';
+import { getEvent } from './su-kien-store.mjs';
 import { finishPhoto, dropPhoto } from './chia-se-photo.mjs';
 
 // A file kept in memory: load() reads it once (a failed read is tried again), save() writes it, forget() drops the copy.
@@ -34,16 +36,6 @@ function box(file, empty) {
 }
 const shares = box(SHARE_FILE, (s) => ({ items: Array.isArray(s && s.items) ? s.items : [] }));
 const blocks = box(BLOCK_FILE, (s) => ({ items: Array.isArray(s && s.items) ? s.items : [] }));
-// { <event id>: settings }. A settings object that is missing or invalid (a file edited by hand) falls back to the starting settings
-// rather than stopping the page; the first version of the file held the settings of the one event directly.
-const settingsBox = box(SETTINGS_FILE, (s) => {
-  const all = s && typeof s === 'object' && !Array.isArray(s) ? ('bat' in s ? { [DEFAULT_EVENT]: s } : s) : {};
-  const out = {};
-  for (const [id, v] of Object.entries(all)) out[id] = checkSettings(v).settings || settingsDefault();
-  if (!out[DEFAULT_EVENT]) out[DEFAULT_EVENT] = settingsDefault();
-  return out;
-});
-
 let queue = Promise.resolve();
 // Runs fn alone. fn calls `commit(box)` after changing the data; a failed save makes that box forget its copy, so the next request reads the file again.
 function exclusive(fn) {
@@ -58,31 +50,11 @@ function exclusive(fn) {
 export const newShareId = () => Date.now().toString(36) + randomBytes(3).toString('hex');
 const sameEmail = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const holdsSlot = (t) => t.st !== 'khong';
-const eventOf = (t) => t.suKien || DEFAULT_EVENT; // pictures sent before events had ids belong to the first event
+/** The event a stored picture belongs to (pictures sent before events had ids belong to the first share event). */
+export const eventOf = (t) => t.suKien || DEFAULT_EVENT;
 
 // What the player sees of their own picture (no email, no file name).
 export const playerShare = (t) => ({ id: t.id, luc: t.luc, acc: t.acc, server: t.server, serverTen: serverName(t.server), st: t.st, phanHoi: t.phanHoi });
-
-// ---------- settings ----------
-/** The settings of one event (a copy). */
-export async function settingsOf(eventId = DEFAULT_EVENT) {
-  const all = await settingsBox.load();
-  return { ...(all[eventId] || settingsDefault()) };
-}
-export const getSettings = settingsOf;
-
-/** Saves a change of the settings (some fields or all). → { settings, before } | { error, field } */
-export function putSettings(patch, eventId = DEFAULT_EVENT) {
-  return exclusive(async (commit) => {
-    const all = await settingsBox.load();
-    const before = { ...(all[eventId] || settingsDefault()) };
-    const r = checkSettings(patch, before);
-    if (r.error) return r;
-    all[eventId] = r.settings;
-    await commit(settingsBox);
-    return { settings: { ...r.settings }, before };
-  });
-}
 
 // ---------- blocked Gmail ----------
 export async function listBlocks() { return (await blocks.load()).items.slice().reverse(); }
@@ -114,12 +86,15 @@ export function unblockEmail(email) {
 }
 
 // ---------- pictures ----------
-/** All pictures, oldest first (the stored objects: callers must not change them). */
-export async function allShares() { return (await shares.load()).items.slice(); }
+/** The pictures, oldest first (the stored objects: callers must not change them); only those of one event when `suKien` is given. */
+export async function allShares(suKien = null) {
+  const items = (await shares.load()).items;
+  return suKien ? items.filter((t) => eventOf(t) === suKien) : items.slice();
+}
 
-/** One player's pictures, newest first. */
+/** One player's pictures in one event (every event when `suKien` is null), newest first. */
 export async function myShares(email, suKien = DEFAULT_EVENT) {
-  return (await shares.load()).items.filter((t) => eventOf(t) === suKien && sameEmail(t.email, email)).reverse();
+  return (await shares.load()).items.filter((t) => (suKien === null || eventOf(t) === suKien) && sameEmail(t.email, email)).reverse();
 }
 
 // The picture that already holds the Gmail's or the character's place, if any. → { by: 'email' | 'acc', item } | null
@@ -132,9 +107,11 @@ function clash(items, suKien, email, key, server, exceptId = '') {
   return null;
 }
 
-// Why this Gmail cannot send now: 'tat' | 'chua-mo' | 'da-dong' | 'chan', or null
+// Why this Gmail cannot send now: 'tat' | 'chua-mo' | 'da-dong' | 'chan', or null. An event that is not in the register, or is not a
+// picture event, takes nothing ('tat').
 async function refusal(suKien, email, now) {
-  const e = eventOpen(await settingsOf(suKien), now);
+  const ev = await getEvent(suKien);
+  const e = ev && ev.loai === 'anh' ? eventOpen(ev, now) : { open: false, reason: 'tat' };
   if (!e.open) return e.reason;
   return (await blocks.load()).items.some((b) => sameEmail(b.email, email)) ? 'chan' : null;
 }
@@ -213,13 +190,13 @@ export function setShareState(id, st, phanHoi, username, { onlyWaiting = false }
  * Marks accepted every waiting picture for which `pick(item)` says yes (and, when `ids` is given, only those). → the ids accepted
  * The queue is held while `pick` reads the scans, so no picture is added or judged halfway.
  */
-export function approveWhere(pick, username, ids = null) {
+export function approveWhere(pick, username, ids = null, suKien = null) {
   return exclusive(async (commit) => {
     const list = await shares.load();
     const only = ids ? new Set(ids) : null;
     const done = [];
     for (const t of list.items) {
-      if (t.st !== 'cho' || (only && !only.has(t.id))) continue;
+      if (t.st !== 'cho' || (only && !only.has(t.id)) || (suKien && eventOf(t) !== suKien)) continue;
       if (await pick(t)) { stamp(t, 'dat', '', username); done.push(t.id); }
     }
     if (done.length) await commit(shares);
@@ -228,14 +205,14 @@ export function approveWhere(pick, username, ids = null) {
 }
 
 // ---------- CSV ----------
-/** The pictures in state `st` ('all' for every state) as CSV Excel opens (same guard against formulas as the ticket CSV). */
-export async function sharesCsv(st = 'dat') {
-  const settings = await settingsOf();
-  const items = (await shares.load()).items.filter((t) => st === 'all' || t.st === st);
+/** The pictures of one event in state `st` ('all' for every state) as CSV Excel opens (same guard against formulas as the ticket CSV). */
+export async function sharesCsv(st = 'dat', suKien = DEFAULT_EVENT) {
+  const settings = (await getEvent(suKien)) || { tenQua: '' };
+  const items = (await shares.load()).items.filter((t) => eventOf(t) === suKien && (st === 'all' || t.st === st));
   const lines = ['Nhân vật trong game,Server,Tên quà,Thời gian gửi,Trạng thái,Gmail'];
   for (const t of items) lines.push([t.acc, serverName(t.server), settings.tenQua, csvTime(t.luc), SHARE_STATES[t.st] || t.st, t.email].map(csvCell).join(','));
   return { text: String.fromCharCode(0xfeff) + lines.join('\r\n') + '\r\n', rows: items.length };
 }
 
 // for tests: forget the in-memory copies so the next call reads the files again
-export function _reset() { [shares, blocks, settingsBox].forEach((b) => b.forget()); queue = Promise.resolve(); }
+export function _reset() { [shares, blocks].forEach((b) => b.forget()); queue = Promise.resolve(); }

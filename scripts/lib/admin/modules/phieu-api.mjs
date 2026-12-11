@@ -9,17 +9,28 @@ import { send, oops } from '../api-http.mjs';
 import { moveToTrash } from '../trash.mjs';
 import { trashRoutes, webActor } from '../trash-api.mjs';
 import * as quaChiaSe from './qua-chia-se-api.mjs';
+import * as suKien from './su-kien-api.mjs';
+import { resolveEvent } from '../../phieu/su-kien-store.mjs';
+import { TICKET_EVENT } from '../../phieu/su-kien-config.mjs';
 
 // Returns true when it answered, false for an address it does not know.
 export async function api(ctx, req, res, path, body) {
   const { user, method } = ctx;
   if (!ctx.can('duyet')) { oops(res, 403, 'Chỉ Quản lý hoặc người Duyệt phiếu mới xem được Phiếu Bé Ngoan.'); return true; }
   if (path === '/qua-chia-se' || path.startsWith('/qua-chia-se/')) return quaChiaSe.api(ctx, req, res, path, body);
+  if (path === '/su-kien' || path.startsWith('/su-kien/')) return suKien.api(ctx, req, res, path, body);
   const onlyManager = (what) => { oops(res, 403, `Chỉ Quản lý mới ${what}.`); return true; };
   const seesEmail = ctx.can('quan-ly');
   if (path === '/phieu-be-ngoan/thung-rac' || path.startsWith('/phieu-be-ngoan/thung-rac/')) return trashRoutes(ctx, res, 'phieu-be-ngoan', path);
   const q = new URL(req.url, 'http://x').searchParams;
-  const filter = { ngay: ['hom-nay', 'hom-qua', 'tat-ca'].includes(q.get('ngay')) ? q.get('ngay') : 'hom-nay', st: Object.hasOwn(STATES, q.get('st') || '') ? q.get('st') : 'all' };
+  // the event of the ticket list and the CSV: Phiếu Bé Ngoan unless the request names another ticket event
+  let eventId = TICKET_EVENT;
+  if (q.get('su-kien') && q.get('su-kien') !== TICKET_EVENT) {
+    const found = await resolveEvent('phieu', q.get('su-kien'));
+    if (!found.event) { oops(res, found.status, found.error); return true; }
+    eventId = found.event.id;
+  }
+  const filter = { suKien: eventId, ngay: ['hom-nay', 'hom-qua', 'tat-ca'].includes(q.get('ngay')) ? q.get('ngay') : 'hom-nay', st: Object.hasOwn(STATES, q.get('st') || '') ? q.get('st') : 'all' };
   if (method === 'GET' && path === '/phieu-be-ngoan') {
     const list = await listPhieu(filter);
     send(res, 200, seesEmail ? list : { ...list, items: list.items.map(withoutEmail) });
@@ -29,9 +40,9 @@ export async function api(ctx, req, res, path, body) {
     if (!seesEmail) return onlyManager('tải được danh sách phiếu');
     const csv = await phieuCsv(filter);
     const stamp = siteNow().slice(0, 16).replace(/-/g, '').replace('T', '-').replace(':', '');
-    console.log(`[news] ${siteNow()} ${user.username} downloaded the gift tickets (${csv.rows})`);
+    console.log(`[news] ${siteNow()} ${user.username} downloaded the gift tickets of ${eventId} (${csv.rows})`);
     res.writeHead(200, {
-      'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="phieu-be-ngoan-${stamp}.csv"`,
+      'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${eventId}-${stamp}.csv"`,
       'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow',
     });
     res.end(csv.text);

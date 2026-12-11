@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { readJson, writeJsonAtomic, siteNow, siteNowSeconds } from '../news/news-files.mjs';
 import { DATA_DIR, STATES, serverName } from './phieu-config.mjs';
+import { TICKET_EVENT } from './su-kien-config.mjs';
 
 const listFile = () => join(DATA_DIR, 'phieu.json');
 // Deleted tickets wait here (the ticket as it was, plus who deleted it, when and through what): a ticket in this file is
@@ -52,38 +53,58 @@ function exclusive(fn) {
   return job;
 }
 
+// The event a stored ticket belongs to. Tickets sent before events had ids carry no `suKien` (the file is never rewritten for that): they are Phiếu Bé Ngoan's.
+export const eventOf = (t) => t.suKien || TICKET_EVENT;
+
 const newId = () => Date.now().toString(36) + randomBytes(3).toString('hex');
 
 // What the player sees of their own ticket (no internal fields).
 export const playerView = (t) => ({ id: t.id, luc: t.luc, ngay: t.ngay, acc: t.acc, server: t.server, qua: t.qua, ghiChu: t.ghiChu, st: t.st, phanHoi: t.phanHoi });
 
-// Adds a ticket unless this email already has one today. Fields must already be checked. → { ok, item } | { already, item }
-export function addPhieu({ email, ten, acc, server, qua, ghiChu }, now = Date.now()) {
+// Adds a ticket of an event unless this email already has one in that event today. Fields must already be checked. → { ok, item } | { already, item }
+export function addPhieu({ email, ten, acc, server, qua, ghiChu, suKien = TICKET_EVENT }, now = Date.now()) {
   return exclusive(async (items) => {
     const ngay = dayOf(now);
-    const mine = items.find((t) => t.email === email && t.ngay === ngay);
+    const mine = items.find((t) => t.email === email && t.ngay === ngay && eventOf(t) === suKien);
     if (mine) return { value: { already: true, item: mine } };
-    const item = { id: newId(), email, ten: ten || '', acc, server, qua, ghiChu: ghiChu || '', luc: siteNowSeconds(now), ngay, st: 'cho', phanHoi: '', xuLyBoi: '', xuLyLuc: '' };
+    const item = { id: newId(), suKien, email, ten: ten || '', acc, server, qua, ghiChu: ghiChu || '', luc: siteNowSeconds(now), ngay, st: 'cho', phanHoi: '', xuLyBoi: '', xuLyLuc: '' };
     items.push(item);
     return { save: true, value: { ok: true, item } };
   });
 }
 
-// One player's tickets, newest first, and today's ticket (or null).
-export async function myPhieu(email, now = Date.now()) {
+// One player's tickets in one event, newest first, and today's ticket (or null).
+export async function myPhieu(email, now = Date.now(), suKien = TICKET_EVENT) {
   const items = await load();
-  const list = items.filter((t) => t.email === email).reverse();
+  const list = items.filter((t) => t.email === email && eventOf(t) === suKien).reverse();
   const ngay = dayOf(now);
   return { homNay: list.find((t) => t.ngay === ngay) || null, lichSu: list };
+}
+
+// All of one player's tickets in every event, newest first (the player page groups them by event).
+export async function allMyPhieu(email) {
+  return (await load()).filter((t) => t.email === email).reverse();
+}
+
+// How many tickets each event has: Map event id → { tong, cho }
+export async function phieuCounts() {
+  const out = new Map();
+  for (const t of await load()) {
+    const c = out.get(eventOf(t)) || { tong: 0, cho: 0 };
+    c.tong++;
+    if (t.st === 'cho') c.cho++;
+    out.set(eventOf(t), c);
+  }
+  return out;
 }
 
 // A ticket without the player's email address, for "Duyệt phiếu" accounts and Claude: they give gifts by in-game
 // character and server, and have no need for the address.
 export const withoutEmail = (t) => { const { email, ...rest } = t; return rest; };
 
-// Admin list: ngay = 'hom-nay' | 'hom-qua' | 'tat-ca', st = 'all' | a state. Counts are per state within the day filter.
-export async function listPhieu({ ngay = 'hom-nay', st = 'all' } = {}, now = Date.now()) {
-  const items = await load();
+// Admin list of one event: ngay = 'hom-nay' | 'hom-qua' | 'tat-ca', st = 'all' | a state. Counts are per state within the day filter.
+export async function listPhieu({ ngay = 'hom-nay', st = 'all', suKien = TICKET_EVENT } = {}, now = Date.now()) {
+  const items = (await load()).filter((t) => eventOf(t) === suKien);
   const want = ngay === 'hom-qua' ? dayOf(now - 86400e3) : ngay === 'tat-ca' ? '' : dayOf(now);
   const inDay = want ? items.filter((t) => t.ngay === want) : items.slice();
   const counts = { all: inDay.length, cho: 0, tra: 0, tu: 0 };
@@ -164,7 +185,7 @@ export function restorePhieu(id) {
     if (k < 0) return { value: { notFound: true } };
     const t = withoutTrashMarks(list[k]);
     if (items.some((x) => x.id === t.id)) return { value: { conflict: 'Phiếu này đã có trong danh sách (có thể đã khôi phục rồi).' } };
-    if (items.some((x) => x.email === t.email && x.ngay === t.ngay)) {
+    if (items.some((x) => x.email === t.email && x.ngay === t.ngay && eventOf(x) === eventOf(t))) {
       return { value: { conflict: 'Người chơi này đã gửi phiếu khác trong ngày đó, không khôi phục thêm được (mỗi người một phiếu một ngày).' } };
     }
     let at = items.length;

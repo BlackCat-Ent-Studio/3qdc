@@ -5,14 +5,18 @@
 //   /api/phieu/dang-xuat      POST: end the session
 //   /api/phieu/gui            POST {acc, server, qua[], ghiChu}: send today's ticket
 //   /api/phieu/dang-nhap-thu  POST {email}: test sign-in, only when PHIEU_DEV_LOGIN=1 (draft server)
-//   /api/phieu/chia-se        GET: the "Quà chia sẻ" event and my pictures · POST ?acc=&server= + the picture as the raw body: send one
+//   /api/phieu/su-kien        GET: the events this player may see, each with the player's own tickets / pictures
+//   /api/phieu/chia-se        GET ?su-kien=: a picture event and my pictures · POST ?su-kien=&acc=&server= + the picture as the raw body: send one
 // The site's artwork (/3qdc-vi/...) is left to server.mjs; every other address on this host is a 404, so the editor
 // pages and the main site are never reachable through it.
 import { clientIp } from '../news/admin-auth.mjs';
 import { siteNow } from '../news/news-files.mjs';
 import { isPhieuHost, ORIGINS, GOOGLE_CLIENT_ID, DEV_LOGIN, SERVERS, cleanAcc, ACC_MAX, GIFTS_MAX, GIFT_MAX, NOTE_MAX } from './phieu-config.mjs';
-import { addPhieu, myPhieu, playerView } from './phieu-store.mjs';
-import { getSettings, myShares, isBlocked, mayShare, addShare, newShareId, playerShare } from './chia-se-store.mjs';
+import { addPhieu, myPhieu, allMyPhieu, playerView, dayOf, eventOf as ticketEvent } from './phieu-store.mjs';
+import { myShares, isBlocked, mayShare, addShare, newShareId, playerShare, eventOf as eventOfShare } from './chia-se-store.mjs';
+import { listEvents, getEvent, resolveEvent } from './su-kien-store.mjs';
+import { publicEvent, refusalText, eventOpen, TICKET_EVENT } from './su-kien-config.mjs';
+import { siteNowSeconds } from '../news/news-files.mjs';
 import { receivePhoto, photoKind, drainBody, PHOTO_MAX } from './chia-se-photo.mjs';
 import { publicSettings } from './chia-se-config.mjs';
 import { verifyIdToken } from './google-token.mjs';
@@ -69,22 +73,14 @@ function guardPicturePost(req, res) {
   return true;
 }
 
-// the sentence for a refusal of mayShare / addShare (`refused` is the code, `s` the event settings)
-function refusalText(refused, s) {
-  const at = (iso) => `${iso.slice(11, 16)} ngày ${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-  if (refused === 'chua-mo') return `Sự kiện chia sẻ chưa mở${s.moLuc ? `, mở lúc ${at(s.moLuc)}` : ''}.`;
-  if (refused === 'da-dong') return 'Sự kiện chia sẻ đã đóng.';
-  if (refused === 'chan') return 'Gmail này không nhận quà chia sẻ được. Cần hỏi thêm thì liên hệ quản trị viên.';
-  return 'Sự kiện chia sẻ hiện chưa bật.';
-}
-
 // GET /api/phieu/chia-se: the event as the player may know it, and (signed in) the player's own pictures
 async function shareInfo(req, res) {
-  const settings = await getSettings();
-  const caiDat = publicSettings(settings);
+  const r = await resolveEvent('anh', new URL(req.url, 'http://x').searchParams.get('su-kien'));
+  if (!r.event) return sendJson(req, res, r.status, { error: r.error });
+  const caiDat = publicSettings(r.event);
   const me = currentPlayer(req);
   if (!me) return sendJson(req, res, 200, { caiDat, dangNhap: false });
-  const mine = await myShares(me.email);
+  const mine = await myShares(me.email, r.event.id);
   const biChan = await isBlocked(me.email);
   const holding = mine.find((t) => t.st !== 'khong');
   const current = holding || mine[0];
@@ -108,6 +104,9 @@ async function shareSend(req, res) {
     return sendJson(req, res, 413, { error: 'Ảnh lớn hơn 5 MB. Hãy chụp lại hoặc giảm kích thước rồi gửi lại.' }, all ? {} : { Connection: 'close' });
   }
   const q = new URL(req.url, 'http://x').searchParams;
+  const found = await resolveEvent('anh', q.get('su-kien'));
+  if (!found.event) return sendJson(req, res, found.status, { error: found.error });
+  const ev = found.event;
   if (!String(q.get('acc') ?? '').trim()) return sendJson(req, res, 400, { error: 'Ghi tên nhân vật.', field: 'acc' });
   const acc = cleanAcc(q.get('acc'));
   if (!acc) return sendJson(req, res, 400, { error: `Tên nhân vật tối đa ${ACC_MAX} ký tự và không chứa ký tự ẩn.`, field: 'acc' });
@@ -117,19 +116,46 @@ async function shareSend(req, res) {
     ? { status: 409, body: { error: 'Gmail này đã gửi ảnh chia sẻ rồi, mỗi Gmail chỉ nhận một gói quà.', item: playerShare(c.item) } }
     : { status: 409, body: { error: 'Nhân vật này ở server này đã gửi ảnh chia sẻ rồi, mỗi nhân vật chỉ nhận một gói quà.', field: 'acc' } });
   const answer = async (r) => {
-    if (r.refused) return sendJson(req, res, 403, { error: refusalText(r.refused, await getSettings()) });
+    if (r.refused) return sendJson(req, res, 403, { error: refusalText(r.refused, await getEvent(ev.id)) });
     const t = text(r.clash);
     return sendJson(req, res, t.status, t.body);
   };
-  const early = await mayShare(me.email, acc, server);
+  const early = await mayShare(me.email, acc, server, Date.now(), ev.id);
   if (early) return answer(early);
   const id = newShareId();
   const photo = await receivePhoto(req, id);
   if (photo.error) return sendJson(req, res, photo.status, { error: photo.error });
-  const r = await addShare({ id, email: me.email, ten: me.ten, acc, server, photo });
+  const r = await addShare({ id, email: me.email, ten: me.ten, acc, server, photo, suKien: ev.id });
   if (!r.item) return answer(r);
   console.log(`[phieu] ${siteNow()} share ${r.item.id} sent (${r.item.bytes} bytes)`);
   return sendJson(req, res, 201, { ok: true, item: playerShare(r.item) });
+}
+
+// GET /api/phieu/su-kien: the events this player may see. An event shows when it is switched on and open or about to open, or when the
+// player has tickets / pictures in it (then only the history, with the reason it is closed). Each carries the player's own entries.
+async function eventsInfo(req, res) {
+  const now = Date.now();
+  const me = currentPlayer(req);
+  const tickets = me ? await allMyPhieu(me.email) : [];
+  const pictures = me ? await myShares(me.email, null) : [];
+  const blockedNow = me ? await isBlocked(me.email) : false;
+  const out = [];
+  for (const ev of await listEvents()) {
+    const pub = publicEvent(ev, now);
+    const mineT = ev.loai === 'phieu' ? tickets.filter((t) => ticketEvent(t) === ev.id) : [];
+    const mineS = ev.loai === 'anh' ? pictures.filter((t) => eventOfShare(t) === ev.id) : [];
+    const has = mineT.length + mineS.length > 0;
+    if (!(ev.bat && pub.trangThai !== 'da-dong') && !has) continue;
+    if (ev.loai === 'phieu') {
+      const today = mineT.find((t) => t.ngay === dayOf(now));
+      out.push({ ...pub, ...(me ? { homNay: today ? playerView(today) : null, lichSu: mineT.map(playerView), coTheGui: pub.open && !today } : {}) });
+    } else {
+      const holding = mineS.find((t) => t.st !== 'khong');
+      const current = holding || mineS[0];
+      out.push({ ...pub, ...(me ? { phieu: current ? playerShare(current) : null, lichSu: mineS.map(playerShare), coTheGui: pub.open && !holding && !blockedNow } : {}) });
+    }
+  }
+  return sendJson(req, res, 200, { dangNhap: Boolean(me), ...(me ? { email: me.email, biChan: blockedNow } : {}), bayGio: siteNowSeconds(now), servers: SERVERS, suKien: out });
 }
 
 // The fields of a ticket, cleaned; → { fields } or { error, field }
@@ -157,6 +183,10 @@ async function api(req, res, path) {
     if (!me) return sendJson(req, res, 200, { dangNhap: false, clientId: GOOGLE_CLIENT_ID, thu: DEV_LOGIN });
     const { homNay, lichSu } = await myPhieu(me.email);
     return sendJson(req, res, 200, { dangNhap: true, email: me.email, ten: me.ten, homNay: homNay && playerView(homNay), lichSu: lichSu.map(playerView), servers: SERVERS });
+  }
+  if (path === '/su-kien') {
+    if (!get) return sendJson(req, res, 405, { error: 'Phương thức không hỗ trợ.' }, { Allow: 'GET, HEAD' });
+    return eventsInfo(req, res);
   }
   if (path === '/chia-se') {
     if (get) return shareInfo(req, res);
@@ -193,9 +223,13 @@ async function api(req, res, path) {
     if (!body) return;
     const me = currentPlayer(req);
     if (!me) return sendJson(req, res, 401, { error: 'Phiên đăng nhập đã hết. Đăng nhập lại để gửi phiếu.' });
+    const found = await resolveEvent('phieu', body.suKien || TICKET_EVENT);
+    if (!found.event) return sendJson(req, res, found.status, { error: found.error });
+    const gate = eventOpen(found.event);
+    if (!gate.open) return sendJson(req, res, 403, { error: refusalText(gate.reason, found.event) });
     const t = readTicket(body);
     if (t.error) return sendJson(req, res, 400, { error: t.error, field: t.field });
-    const r = await addPhieu({ email: me.email, ten: me.ten, ...t.fields });
+    const r = await addPhieu({ email: me.email, ten: me.ten, ...t.fields, suKien: found.event.id });
     if (r.already) return sendJson(req, res, 409, { error: 'Hôm nay bạn đã gửi phiếu. Phiếu mới mở lại lúc 00:00.', item: playerView(r.item) });
     console.log(`[phieu] ${siteNow()} ticket ${r.item.id} sent (${r.item.qua.length} gift line(s))`);
     return sendJson(req, res, 201, { ok: true, item: playerView(r.item) });

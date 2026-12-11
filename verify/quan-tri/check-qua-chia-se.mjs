@@ -107,12 +107,16 @@ const CLEAN = { nsfw: 0.02, chuKhoa: ['chia se'], trungVoi: [], xem: 'x.xem.webp
 const send201 = async (k, acc, opts) => { const r = await send(k, acc, opts); expect(r, 201, `send ${k} ${acc}`); return json(r).item; };
 const now = () => new Date(Date.now() + 7 * 3600e3);
 const at = (offsetMs) => new Date(now().getTime() + offsetMs).toISOString().slice(0, 16);
-const settingsPut = (patch) => apost(QL, '/cai-dat', patch);
+// the event's settings live in the register of events: /su-kien (the id of the first version's one event)
+const EV = `${API}/g/3qdc/su-kien`;
+const eget = (who) => request({ path: EV, headers: who ? { Cookie: admins[who] } : {} });
+const epost = (who, sub, body = {}) => request({ method: 'POST', path: EV + sub, headers: { Origin: `http://${HOST_ADMIN}`, 'Content-Type': 'application/json', ...(who ? { Cookie: admins[who] } : {}) }, body });
+const settingsPut = async (patch) => { const r = await epost(QL, '/qua-chia-se', patch); return r.status === 200 ? { ...r, body: Buffer.from(JSON.stringify({ caiDat: json(r).item })) } : r; };
 
 let before; // the event settings as found
 try {
   for (const u of [QL, DUYET, 'thu-bientap', 'thu-chu']) await adminLogin(u);
-  before = json(await aget(QL, '/cai-dat')).caiDat;
+  before = json(await eget(QL)).items.find((e) => e.id === 'qua-chia-se');
 
   // ---------- the event: off, not open, closed, open ----------
   assert.deepEqual(Object.keys((await info()).caiDat).sort(), ['bat', 'dangMo', 'dongLuc', 'loiDan', 'moLuc', 'tenQua', 'trangThai'], 'the public event settings carry no keywords');
@@ -135,8 +139,10 @@ try {
     r = await settingsPut(patch);
     expect(r, 400, JSON.stringify(patch)); assert.equal(json(r).field, field);
   }
-  expect(await apost(DUYET, '/cai-dat', { bat: false }), 403, 'a reviewer cannot change the settings');
-  expect(await aget(DUYET, '/cai-dat'), 200, 'a reviewer reads them');
+  expect(await epost(DUYET, '/qua-chia-se', { bat: false }), 403, 'a reviewer cannot change the settings');
+  expect(await epost(DUYET, '', { loai: 'anh', ten: 'x' }), 403, 'a reviewer cannot add an event');
+  r = await eget(DUYET);
+  expect(r, 200, 'a reviewer reads the list'); assert.ok(!text(r).includes('chuKhoa'), 'a reviewer does not get the keywords');
   expect(await settingsPut({ moLuc: at(-3600e3), dongLuc: at(86400e3), tenQua: 'Gói thử' }), 200, 'back to open');
   ok('event: off / not yet open / closed refuse a picture with the reason; settings are checked (dates, order, name, keywords, length); only a manager changes them');
 
@@ -332,7 +338,7 @@ try {
   await new Promise((s) => setTimeout(s, 300));
   const lines = readFileSync(AUDIT, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.luc >= STARTED);
   const viecs = new Set(lines.map((l) => l.viec));
-  for (const v of ['qua-chia-se-dat', 'qua-chia-se-khong-dat', 'qua-chia-se-duyet-nhom', 'qua-chia-se-chan', 'qua-chia-se-bo-chan', 'qua-chia-se-cai-dat', 'xuat-csv-qua-chia-se']) assert.ok(viecs.has(v), `record has ${v}`);
+  for (const v of ['qua-chia-se-dat', 'qua-chia-se-khong-dat', 'qua-chia-se-duyet-nhom', 'qua-chia-se-chan', 'qua-chia-se-bo-chan', 'su-kien-sua', 'su-kien-bat', 'xuat-csv-qua-chia-se']) assert.ok(viecs.has(v), `record has ${v}`);
   assert.ok(lines.some((l) => l.viec === 'qua-chia-se-dat' && l.qua === 'claude' && /Claude/.test(l.ai)));
   const rawLines = JSON.stringify(lines);
   assert.ok(!rawLines.includes(`-${TAG}-`), 'no full email address in the record');

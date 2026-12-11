@@ -1,13 +1,16 @@
 // qua-chia-se-admin.mjs — "Quà chia sẻ" in the editor, under /quan-tri/api/g/3qdc/qua-chia-se/…  (a part of Phiếu Bé Ngoan, its permissions)
 //   duyet      list with the scanner's labels (no email), the picture, Đạt / Không đạt, approve the clean group, read the settings
-//   quan-ly    also the Gmail and the blocklist, block / unblock, the settings, the CSV
+//   quan-ly    also the Gmail and the blocklist, block / unblock, the CSV
+// The pictures, the bulk approval and the CSV are of one event: `?su-kien=<id>` (default: the first switched-on picture event). The event settings
+// are changed in su-kien-api.mjs. The blocklist is shared by every event.
 // Every change is written to the record of work (audit-log.mjs). Deleting a picture into the trash is not offered: the shared trash is
 // built per part for tickets, and a refused picture already frees the player's place.
 import { siteNow } from '../../news/news-files.mjs';
 import { send, oops } from '../api-http.mjs';
 import { appendAudit } from '../audit-log.mjs';
 import { SHARE_STATES, SHARE_ID_RE, REPLY_MAX, BLOCK_REASON_MAX, publicSettings, maskEmail } from '../../phieu/chia-se-config.mjs';
-import { getSettings, putSettings, listBlocks, blockEmail, unblockEmail, setShareState, sharesCsv, allShares } from '../../phieu/chia-se-store.mjs';
+import { resolveEvent } from '../../phieu/su-kien-store.mjs';
+import { listBlocks, blockEmail, unblockEmail, setShareState, sharesCsv, allShares } from '../../phieu/chia-se-store.mjs';
 import { listReview, approveClean, isShareState, isGroup } from '../../phieu/chia-se-review.mjs';
 import { sendPhoto } from '../../phieu/chia-se-photo.mjs';
 import { serverName } from '../../phieu/phieu-config.mjs';
@@ -24,11 +27,19 @@ export async function api(ctx, req, res, path, body) {
   const q = new URL(req.url, 'http://x').searchParams;
   const sub = path.slice(BASE.length); // '' | '/<id>' | '/anh/<id>' | …
 
+  // the event of the list, the bulk approval and the CSV (the picture and the blocklist do not need one)
+  const needsEvent = (method === 'GET' && (sub === '' || sub === '/csv')) || (method === 'POST' && sub === '/duyet-nhom');
+  let ev = null;
+  if (needsEvent) {
+    const found = await resolveEvent('anh', q.get('su-kien') ?? (body && body.suKien));
+    if (!found.event) { oops(res, found.status, found.error); return true; }
+    ev = found.event;
+  }
+
   if (method === 'GET' && sub === '') {
     const st = isShareState(q.get('st')) ? q.get('st') : 'all';
     const nhom = isGroup(q.get('nhom')) ? q.get('nhom') : 'all';
-    const settings = await getSettings();
-    send(res, 200, { ...(await listReview({ st, nhom, withEmail: seesEmail })), caiDat: publicSettings(settings) });
+    send(res, 200, { ...(await listReview({ st, nhom, withEmail: seesEmail, suKien: ev.id })), suKien: { id: ev.id, ten: ev.ten }, caiDat: publicSettings(ev) });
     return true;
   }
 
@@ -41,29 +52,14 @@ export async function api(ctx, req, res, path, body) {
     return true;
   }
 
-  if (method === 'GET' && sub === '/cai-dat') {
-    send(res, 200, { caiDat: await getSettings(), congKhai: publicSettings(await getSettings()) });
-    return true;
-  }
-  if (method === 'POST' && sub === '/cai-dat') {
-    if (!seesEmail) return onlyManager('đổi được cài đặt sự kiện');
-    const r = await putSettings(body);
-    if (r.error) { send(res, 400, { error: r.error, field: r.field }); return true; }
-    const changed = Object.keys(r.settings).filter((k) => JSON.stringify(r.settings[k]) !== JSON.stringify(r.before[k]));
-    console.log(`[news] ${siteNow()} ${user.username} changed the share event settings (${changed.join(', ') || 'nothing'})`);
-    if (changed.length) await audit(ctx, user, 'qua-chia-se-cai-dat', 'cài đặt sự kiện chia sẻ', `${changed.join(', ')}${changed.includes('bat') ? ` → ${r.settings.bat ? 'bật' : 'tắt'}` : ''}`);
-    send(res, 200, { caiDat: r.settings, congKhai: publicSettings(r.settings) });
-    return true;
-  }
-
   if (method === 'GET' && sub === '/csv') {
     if (!seesEmail) return onlyManager('tải được danh sách');
     const st = q.get('st') === 'all' || isShareState(q.get('st')) ? q.get('st') : 'dat'; // the list to hand gifts from: accepted pictures unless asked otherwise
-    const csv = await sharesCsv(st);
+    const csv = await sharesCsv(st, ev.id);
     const stamp = siteNow().slice(0, 16).replace(/-/g, '').replace('T', '-').replace(':', '');
-    await audit(ctx, user, 'xuat-csv-qua-chia-se', `${csv.rows} ảnh`, `trạng thái ${SHARE_STATES[st] || 'mọi trạng thái'}`);
+    await audit(ctx, user, 'xuat-csv-qua-chia-se', `${csv.rows} ảnh`, `${ev.id}, trạng thái ${SHARE_STATES[st] || 'mọi trạng thái'}`);
     res.writeHead(200, {
-      'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="qua-chia-se-${stamp}.csv"`,
+      'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${ev.id}-${stamp}.csv"`,
       'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow',
     });
     res.end(csv.text);
@@ -102,9 +98,9 @@ export async function api(ctx, req, res, path, body) {
       if (!Array.isArray(body.ids) || body.ids.length > 2000 || body.ids.some((x) => !SHARE_ID_RE.test(String(x)))) { oops(res, 400, 'Danh sách mã ảnh không hợp lệ.'); return true; }
       ids = body.ids.map(String);
     }
-    const done = await approveClean(user.username, ids);
+    const done = await approveClean(user.username, ids, ev.id);
     console.log(`[news] ${siteNow()} ${user.username} approved ${done.length} share picture(s) of the clean group`);
-    if (done.length) await audit(ctx, user, 'qua-chia-se-duyet-nhom', `${done.length} ảnh`, done.slice(0, 10).join(','));
+    if (done.length) await audit(ctx, user, 'qua-chia-se-duyet-nhom', `${done.length} ảnh`, `${ev.id}: ${done.slice(0, 10).join(',')}`);
     send(res, 200, { soLuong: done.length, ids: done });
     return true;
   }

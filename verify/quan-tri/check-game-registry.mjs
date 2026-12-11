@@ -68,7 +68,7 @@ ok('tienmavogioi.com (and www, any case or port) opens Tiên Ma Vô Giới; an u
 });
 ok('menus by account', () => {
   const tabs = (user) => gamesOf(user).map((g) => [g.id, g.menu.map((m) => m[0]).join(',')]);
-  const all = new Set(['posts', 'trash', 'phieu', 'chiase', 'signup', 'music']);
+  const all = new Set(['posts', 'trash', 'phieu', 'chiase', 'sukien', 'signup', 'music']);
   assert.deepEqual(new Set(tabs({ role: 'owner' })[0][1].split(',')), all);
   assert.deepEqual(new Set(tabs({ role: 'member', grants: { '3qdc': '*' } })[0][1].split(',')), all);
   assert.deepEqual(tabs({ role: 'member', grants: { '3qdc': { 'tin-tuc': ['viet'] } } }), [['3qdc', 'posts']]);
