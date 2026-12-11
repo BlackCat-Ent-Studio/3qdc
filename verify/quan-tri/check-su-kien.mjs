@@ -251,6 +251,17 @@ try {
   expect(r, 200, 'csv of the event'); assert.ok(r.headers['content-disposition'].includes(`filename="${ev2.id}-`)); assert.ok(text(r).includes(emailOf('p1')) && !text(r).includes(emailOf('p2')));
   assert.equal((json(await aget(QL, '/su-kien')).items.find((e) => e.id === ev2.id)).dem.cho, 1);
   expect(await apost(DUYET, `/phieu-be-ngoan/${t2.id}`, { st: 'tu', phanHoi: 'Thử' }), 200, 'review in the second event');
+  r = await apost(DUYET, `/phieu-be-ngoan/${t2.id}`, { st: 'tra', phanHoi: 'x', truoc: 'cho' });
+  expect(r, 409, 'a ticket card that is out of date'); assert.match(json(r).error, /người khác xử lý/);
+  expect(await apost(DUYET, `/phieu-be-ngoan/${t2.id}`, { st: 'tra', phanHoi: 'x', truoc: 'zz' }), 400, 'unknown previous state');
+  expect(await apost(DUYET, `/phieu-be-ngoan/${t2.id}`, { st: 'tra', phanHoi: 'Đã gửi', truoc: 'tu' }), 200, 'the right previous state');
+  // once-per-event ticket event: the server's coTheGui is what the page follows
+  expect(await eventPost(ev2.id, { gioiHan: 'mot-lan' }), 200, 'ev2 once only');
+  assert.equal((await mine('p1')).find((e) => e.id === ev2.id).gioiHan, 'mot-lan');
+  assert.equal((await mine('p1')).find((e) => e.id === ev2.id).coTheGui, false);
+  assert.equal((await mine('p2')).find((e) => e.id === ev2.id).coTheGui, true);
+  r = await sendTicket('p1', { suKien: ev2.id }); expect(r, 409, 'once only'); assert.match(json(r).error, /đã gửi phiếu cho sự kiện này/);
+  expect(await eventPost(ev2.id, { gioiHan: 'moi-ngay' }), 200, 'ev2 daily again');
   ok('second ticket event: its own tab and one-a-day, /toi stays on Phiếu Bé Ngoan, lists / CSV (named after the event) split by ?su-kien=, counts per event');
 
   // ---------- a picture event chosen with ?su-kien= ----------

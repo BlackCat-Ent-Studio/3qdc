@@ -87,9 +87,15 @@ ${full ? '' : '<p class="pt-help">Bạn có quyền Duyệt phiếu: không th�
         const box = $(`[data-reply="${id}"]`);
         const row = b.closest('tr');
         b.disabled = true; row.classList.add('pt-busy');
-        const r = await api('POST', `/phieu-be-ngoan/${id}`, { st, phanHoi: box ? box.value : '' });
+        const shownSt = (d.items.find((x) => x.id === id) || {}).st || '';
+        const r = await api('POST', `/phieu-be-ngoan/${id}`, { st, phanHoi: box ? box.value : '', truoc: shownSt });
         if (mine !== K.screen()) return;
-        if (!r.ok) { b.disabled = false; row.classList.remove('pt-busy'); if (r.status !== 401) toast(r.data.error || 'Không đổi được trạng thái.'); return; }
+        if (!r.ok) {
+          b.disabled = false; row.classList.remove('pt-busy');
+          if (r.status !== 401) toast(r.data.error || 'Không đổi được trạng thái.');
+          if (r.status === 409) again();
+          return;
+        }
         toast(st === 'cho' ? 'Đã đưa phiếu về Đang chờ' : `Đã đánh dấu: ${PHIEU_ST[st][0]}`);
         again();
       }));

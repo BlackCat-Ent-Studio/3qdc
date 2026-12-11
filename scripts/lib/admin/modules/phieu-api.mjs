@@ -54,8 +54,11 @@ export async function api(ctx, req, res, path, body) {
     if (!Object.hasOwn(STATES, st)) { oops(res, 400, 'Trạng thái không hợp lệ.'); return true; }
     const phanHoi = String(body.phanHoi || '').trim();
     if (phanHoi.length > REPLY_MAX) { oops(res, 400, `Phản hồi tối đa ${REPLY_MAX} ký tự.`); return true; }
-    const t = await setStatus(pm[1], st, phanHoi, user.username);
+    const truoc = body.truoc == null || body.truoc === '' ? '' : String(body.truoc);
+    if (truoc && !Object.hasOwn(STATES, truoc)) { oops(res, 400, 'Trạng thái cũ không hợp lệ.'); return true; }
+    const t = await setStatus(pm[1], st, phanHoi, user.username, truoc);
     if (!t) { oops(res, 404, 'Không tìm thấy phiếu này.'); return true; }
+    if (t.stale) { oops(res, 409, 'Phiếu đã được người khác xử lý, tải lại để xem.'); return true; }
     console.log(`[news] ${siteNow()} ${user.username} set ticket ${t.id} to ${st}`);
     send(res, 200, { item: seesEmail ? t : withoutEmail(t) });
     return true;

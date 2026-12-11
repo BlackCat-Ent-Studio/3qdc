@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { readJson, writeJsonAtomic, siteNow, siteNowSeconds } from '../news/news-files.mjs';
 import { DATA_DIR, STATES, serverName } from './phieu-config.mjs';
 import { TICKET_EVENT } from './su-kien-config.mjs';
+import { getEvent } from './su-kien-store.mjs';
 
 const listFile = () => join(DATA_DIR, 'phieu.json');
 // Deleted tickets wait here (the ticket as it was, plus who deleted it, when and through what): a ticket in this file is
@@ -116,11 +117,13 @@ export async function listPhieu({ ngay = 'hom-nay', st = 'all', suKien = TICKET_
   return { items: shown.map((t) => ({ ...t, serverTen: serverName(t.server) })), counts, cho: items.filter((t) => t.st === 'cho').length };
 }
 
-// Marks a ticket given / refused / back to waiting. → the ticket, or null when the id is unknown.
-export function setStatus(id, st, phanHoi, username) {
+// Marks a ticket given / refused / back to waiting. `truoc` (the editor) = the state the reviewer's row showed: when the ticket is in
+// another state now it is left alone. → the ticket, null when the id is unknown, or { stale: ticket }.
+export function setStatus(id, st, phanHoi, username, truoc = '') {
   return exclusive(async (items) => {
     const t = items.find((x) => x.id === id);
     if (!t) return { value: null };
+    if (truoc && t.st !== truoc) return { value: { stale: t } };
     t.st = st;
     t.phanHoi = st === 'cho' ? '' : phanHoi;
     t.xuLyBoi = st === 'cho' ? '' : username;
@@ -189,6 +192,10 @@ export function restorePhieu(id) {
     if (items.some((x) => x.id === t.id)) return { value: { conflict: 'Phiếu này đã có trong danh sách (có thể đã khôi phục rồi).' } };
     if (items.some((x) => x.email === t.email && x.ngay === t.ngay && eventOf(x) === eventOf(t))) {
       return { value: { conflict: 'Người chơi này đã gửi phiếu khác trong ngày đó, không khôi phục thêm được (mỗi người một phiếu một ngày).' } };
+    }
+    const ev = await getEvent(eventOf(t));
+    if (ev && ev.gioiHan === 'mot-lan' && items.some((x) => x.email === t.email && eventOf(x) === eventOf(t))) {
+      return { value: { conflict: 'Người chơi này đã gửi phiếu khác trong sự kiện này (sự kiện chỉ cho gửi một lần), không khôi phục thêm được.' } };
     }
     let at = items.length;
     while (at > 0 && items[at - 1].luc > t.luc) at--;

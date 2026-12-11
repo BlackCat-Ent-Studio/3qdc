@@ -5,7 +5,9 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const root = mkdtempSync(join(tmpdir(), 'kt-ngay-'));
 process.env.DATA_ROOT = root;
@@ -17,7 +19,7 @@ try {
   const { DATA_DIR } = await import('../../scripts/lib/phieu/phieu-config.mjs');
   const { listEvents, createEvent, updateEvent } = await import('../../scripts/lib/phieu/su-kien-store.mjs');
   const { mayShare, addShare, setShareState, shareStanding, myShares, approveIds } = await import('../../scripts/lib/phieu/chia-se-store.mjs');
-  const { addPhieu, myPhieu, dayOf, playerView } = await import('../../scripts/lib/phieu/phieu-store.mjs');
+  const { addPhieu, myPhieu, dayOf, playerView, trashPhieu, restorePhieu } = await import('../../scripts/lib/phieu/phieu-store.mjs');
   const { PHOTO_DIR } = await import('../../scripts/lib/phieu/chia-se-config.mjs');
 
   // an event register written by an older version: no `gioiHan` anywhere
@@ -146,6 +148,19 @@ try {
   assert.ok((await addPhieu({ email: 'p@x.vn', ten: '', acc: 'P', server: 'S1', qua: ['q'], ghiChu: '', suKien: TONCE, gioiHan: 'mot-lan' }, DAY1)).ok);
   assert.ok((await addPhieu({ email: 'p@x.vn', ten: '', acc: 'P', server: 'S1', qua: ['q'], ghiChu: '', suKien: TONCE, gioiHan: 'mot-lan' }, DAY2)).already, 'mot-lan: the next day is refused');
   assert.equal((await myPhieu('p@x.vn', DAY2)).lichSu.length, 2);
+  // restoring a deleted ticket must not give a once-only event a second ticket
+  const r1 = await addPhieu({ email: 'r@x.vn', ten: '', acc: 'R', server: 'S1', qua: ['q'], ghiChu: '', suKien: TONCE, gioiHan: 'mot-lan' }, DAY1);
+  assert.ok(r1.ok);
+  await trashPhieu(r1.item.id, 'kt');
+  assert.ok((await addPhieu({ email: 'r@x.vn', ten: '', acc: 'R', server: 'S1', qua: ['q'], ghiChu: '', suKien: TONCE, gioiHan: 'mot-lan' }, DAY2)).ok, 'after the trash the player may send once');
+  const refusedBack = await restorePhieu(r1.item.id);
+  assert.match(refusedBack.conflict || '', /chỉ cho gửi một lần/, 'restoring a second ticket into a once-only event is refused with a reason');
+  assert.equal((await myPhieu('r@x.vn', DAY2, TONCE)).lichSu.length, 1);
+  // a daily event still restores when the player sent another one on another day
+  const rd = await addPhieu({ email: 'r@x.vn', ten: '', acc: 'R', server: 'S1', qua: ['q'], ghiChu: '' }, DAY1);
+  await trashPhieu(rd.item.id, 'kt');
+  assert.ok((await addPhieu({ email: 'r@x.vn', ten: '', acc: 'R', server: 'S1', qua: ['q'], ghiChu: '' }, DAY2)).ok);
+  assert.ok((await restorePhieu(rd.item.id)).item, 'daily: a ticket of another day comes back');
   // the code is given only on a given ticket / accepted picture of an event that has one
   const tk = (await myPhieu('p@x.vn', DAY2)).lichSu[0];
   assert.ok(!('code' in playerView({ ...tk, st: 'cho' }, 'CODE1')) && !('code' in playerView({ ...tk, st: 'tu' }, 'CODE1')));
@@ -156,7 +171,27 @@ try {
   const mc = await myShares('a@x.vn', 'qua-chia-se');
   const withCode = shareStanding(mc, evc, true, false, DAY2);
   assert.equal(withCode.lichSu.find((t) => t.st === 'dat').code, 'SHARE-CODE'); assert.ok(withCode.lichSu.filter((t) => t.st !== 'dat').every((t) => !('code' in t)));
-  ok('ticket events: daily = the old one a day per Gmail per event; mot-lan = one for the whole event');
+  ok('ticket events: daily = the old one a day per Gmail per event; mot-lan = one for the whole event (also when restoring from the trash)');
+
+  // ---------- an event register that lost Phiếu Bé Ngoan ----------
+  const lost = mkdtempSync(join(tmpdir(), 'kt-ngay2-'));
+  try {
+    mkdirSync(join(lost, 'games', '3qdc', 'phieu-be-ngoan'), { recursive: true });
+    const file = join(lost, 'games', '3qdc', 'phieu-be-ngoan', 'su-kien.json');
+    const ids = (content) => {
+      writeFileSync(file, content);
+      const code = "import('./scripts/lib/phieu/su-kien-store.mjs').then(async (m) => { const l = await m.listEvents(); console.log(JSON.stringify(l.map((e) => [e.id, e.bat]))); })";
+      return JSON.parse(execFileSync(process.execPath, ['-e', code], { env: { ...process.env, DATA_ROOT: lost }, cwd: fileURLToPath(new URL('../..', import.meta.url)), encoding: 'utf8' }).trim());
+    };
+    assert.deepEqual(ids('{}').map((e) => e[0]), ['phieu-be-ngoan'], 'an empty register gets Phiếu Bé Ngoan back');
+    const kept = ids(JSON.stringify({ items: [{ id: 'qua-chia-se', loai: 'anh', ten: 'Quà chia sẻ', bat: true, thuTu: 2 }, { id: 'su-kien-khac', loai: 'phieu', ten: 'Khác', bat: false, thuTu: 3 }] }));
+    assert.deepEqual(kept.map((e) => e[0]).sort(), ['phieu-be-ngoan', 'qua-chia-se', 'su-kien-khac'], 'the other events are kept');
+    assert.equal(kept.find((e) => e[0] === 'phieu-be-ngoan')[1], true);
+    assert.equal(kept.find((e) => e[0] === 'qua-chia-se')[1], true, 'an existing event keeps its switch');
+  } finally {
+    rmSync(lost, { recursive: true, force: true });
+  }
+  ok('register without phieu-be-ngoan: it is put back in memory, no existing event is dropped or changed');
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

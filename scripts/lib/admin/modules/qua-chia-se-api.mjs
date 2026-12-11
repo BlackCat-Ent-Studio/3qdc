@@ -110,8 +110,12 @@ export async function api(ctx, req, res, path, body) {
     if (!isShareState(st)) { oops(res, 400, 'Trạng thái không hợp lệ.'); return true; }
     const phanHoi = String(body.phanHoi || '').trim();
     if (phanHoi.length > REPLY_MAX) { oops(res, 400, `Phản hồi tối đa ${REPLY_MAX} ký tự.`); return true; }
-    const r = await setShareState(one[1], st, phanHoi, user.username);
+    const truoc = body.truoc == null || body.truoc === '' ? '' : String(body.truoc);
+    if (truoc && !isShareState(truoc)) { oops(res, 400, 'Trạng thái cũ không hợp lệ.'); return true; }
+    const r = await setShareState(one[1], st, phanHoi, user.username, { truoc });
     if (r.notFound) { oops(res, 404, 'Không tìm thấy ảnh này.'); return true; }
+    if (r.stale) { oops(res, 409, 'Phiếu đã được người khác xử lý, tải lại để xem.'); return true; }
+    if (r.blocked) { oops(res, 409, 'Gmail này đã bị chặn, không duyệt Đạt được.'); return true; }
     if (r.conflict) { oops(res, 409, r.conflict); return true; }
     console.log(`[news] ${siteNow()} ${user.username} set share ${r.item.id} to ${st}`);
     await audit(ctx, user, st === 'dat' ? 'qua-chia-se-dat' : st === 'khong' ? 'qua-chia-se-khong-dat' : 'qua-chia-se-ve-cho', `ảnh ${r.item.id}`, `${r.item.acc} (${serverName(r.item.server)})`);

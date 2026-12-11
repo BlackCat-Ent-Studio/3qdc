@@ -61,6 +61,8 @@ function load() {
         const e = lenient(raw);
         if (e && !seen.has(e.id)) { seen.add(e.id); items.push(e); }
       }
+      // a file edited by hand may lack the first event: put it back (in memory; the next change writes it), never drop the others
+      if (!seen.has(TICKET_EVENT)) items.push(lenient({ id: TICKET_EVENT, loai: 'phieu', ten: 'Phiếu Bé Ngoan', bat: true, thuTu: 1, taoLuc: siteNowSeconds(), taoBoi: 'he-thong' }));
       return items;
     })();
     loading.catch(() => { loading = null; }); // a failed read is tried again on the next request

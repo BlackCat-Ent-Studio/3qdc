@@ -395,6 +395,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   function reuseGifts(ev, t) { var s = st(ev); s.draft.qua = t.qua.slice(0, MAX); s.giftText = ""; delete s.errs.qua; }
   function renderTicket(ev) {
     var a = box(ev), s = st(ev), d = s.draft;
+    // the server decides whether this Gmail may send (coTheGui): a once-per-event ticket never reopens, so it gets no midnight clock
+    var sent = ev.homNay || (ev.open && ev.coTheGui === false ? (ev.lichSu || [])[0] : null);
+    if (sent && !daily(ev)) {
+      a.innerHTML = '<div class="done">' + (s.justSent ? '<h2>Đã nhận phiếu của Chúa Công</h2><p>Quà sẽ về hòm thư trong game.</p>' : '<h2>Bạn đã gửi phiếu cho sự kiện này</h2>') + codeBox(sent) + '</div>';
+      return;
+    }
+    if (!sent && ev.open && ev.coTheGui === false) {
+      a.innerHTML = '<div class="done"><h2>Hôm nay bạn đã gửi phiếu, quay lại vào ngày mai nhé</h2></div>';
+      return;
+    }
     if (ev.homNay) {
       a.innerHTML = '<div class="done">' + (s.justSent ? '<h2>Đã nhận phiếu của Chúa Công</h2><p>Quà sẽ về hòm thư trong game vào ngày mai.</p>' : '<h2>Hôm nay Chúa Công đã gửi phiếu</h2>') +
         '<p>Phiếu mới mở lại lúc 00:00, còn <span class="clock">' + untilMidnight() + '</span>.</p>' + codeBox(ev.homNay) + '</div>';

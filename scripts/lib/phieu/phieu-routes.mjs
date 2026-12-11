@@ -86,6 +86,8 @@ async function shareInfo(req, res) {
   return sendJson(req, res, 200, { caiDat, dangNhap: true, email: me.email, biChan, ...shareStanding(mine, r.event, caiDat.dangMo, biChan) });
 }
 
+const uploading = new Set(); // Gmail addresses with a picture being received
+
 // POST /api/phieu/chia-se?acc=&server=: one picture for the signed-in Gmail. Everything that can be refused is checked before
 // the picture is read from the connection, so a refused request costs no disk.
 async function shareSend(req, res) {
@@ -119,10 +121,19 @@ async function shareSend(req, res) {
   };
   const early = await mayShare(me.email, acc, server, Date.now(), ev.id);
   if (early) return answer(early);
+  // one picture in flight per Gmail: nothing is committed until the body has arrived, so parallel posts would all pass mayShare
+  const who = me.email.toLowerCase();
+  if (uploading.has(who)) return sendJson(req, res, 429, { error: 'Đang tải một ảnh khác, chờ xong rồi gửi tiếp.' }, { 'Retry-After': '5' });
+  uploading.add(who);
+  let r;
   const id = newShareId();
-  const photo = await receivePhoto(req, id);
-  if (photo.error) return sendJson(req, res, photo.status, { error: photo.error });
-  const r = await addShare({ id, email: me.email, ten: me.ten, acc, server, photo, suKien: ev.id });
+  try {
+    const photo = await receivePhoto(req, id);
+    if (photo.error) return sendJson(req, res, photo.status, { error: photo.error }, photo.status === 413 || photo.status === 408 ? { Connection: 'close' } : {});
+    r = await addShare({ id, email: me.email, ten: me.ten, acc, server, photo, suKien: ev.id });
+  } finally {
+    uploading.delete(who);
+  }
   if (!r.item) return answer(r);
   console.log(`[phieu] ${siteNow()} share ${r.item.id} sent (${r.item.bytes} bytes)`);
   return sendJson(req, res, 201, { ok: true, item: playerShare(r.item) });

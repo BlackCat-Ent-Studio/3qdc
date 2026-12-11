@@ -37,6 +37,7 @@ async function answer(ctx, args, name) {
   const st = name === 'dat_qua_chia_se' ? 'dat' : 'khong';
   const r = await setShareState(id, st, phanHoi, ctx.who, { onlyWaiting: true });
   if (r.notFound) return fail(`Không tìm thấy ảnh ${id}.`);
+  if (r.blocked) return fail(`Gmail của ảnh ${id} đang bị chặn, không duyệt Đạt được (có thể chọn Không đạt).`);
   if (r.already) return fail(`Ảnh ${id} đã được xử lý trước đó (${SHARE_STATES[r.already.st] || r.already.st} bởi ${r.already.xuLyBoi || '?'}), không đổi nữa.`);
   console.log(`[phieu-mcp] ${siteNow()} ${ctx.who} set share ${id} to ${st}`);
   await audit(ctx, st === 'dat' ? 'qua-chia-se-dat' : 'qua-chia-se-khong-dat', `ảnh ${id}`, { phan: PART, chiTiet: `${r.item.acc} (${serverName(r.item.server)})` });

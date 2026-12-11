@@ -1,7 +1,7 @@
 // check-qua-chia-se.mjs — "Quà chia sẻ": players send one picture for a gift, reviewers judge it in /quan-tri. Covers sending (formats, size,
 // session, Origin, event off / not open / closed), the one-per-Gmail and one-per-character rules and their release by "Không đạt", blocked
 // Gmail, who can see the pictures (and that no public address can), no email for "duyệt phiếu" accounts, the CSV, the bulk approval of
-// ticked pictures (ids required), Claude's tools and the record of work. The day-by-day limit (gioiHan) is in check-qua-chia-se-ngay.mjs.
+// ticked pictures (ids required), a stale review click (409), one upload at a time per Gmail with the idle cut (takes ~30 s), approving a blocked Gmail, Claude's tools and the record of work. The day-by-day limit (gioiHan) is in check-qua-chia-se-ngay.mjs.
 //   NEWS_INSECURE_COOKIE=1 DATA_ROOT=/srv/_nhap-x-data node verify/quan-tri/check-qua-chia-se.mjs --port 13399     (run from the project folder)
 // Needs the DRAFT server (PHIEU_DEV_LOGIN=1, PHIEU_EXTRA_HOSTS=localhost:<port>) with the test accounts of make-test-accounts.mjs, and write access
 // to DATA_ROOT (it looks at the pictures kept there). Run it as the user that owns the data.
@@ -151,7 +151,8 @@ try {
   await refuse('empty', 400, /rỗng/, 'bad', BAD, { body: Buffer.alloc(0) });
   const big = Buffer.concat([PNG_HEAD, Buffer.alloc(5 * 1024 * 1024, 1)]);
   await refuse('over 5 MB (declared)', 413, /5 MB/, 'bad', BAD, { body: big });
-  await refuse('over 5 MB (streamed, no length)', 413, /5 MB/, 'bad', BAD, { body: big, chunked: true });
+  r = await refuse('over 5 MB (streamed, no length)', 413, /5 MB/, 'bad', BAD, { body: big, chunked: true });
+  assert.equal(r.headers.connection, 'close', 'the streamed 413 closes the connection');
   await refuse('no Origin', 403, /không đến từ trang/, 'bad', BAD, { origin: '' });
   await refuse('foreign Origin', 403, null, 'bad', BAD, { origin: 'https://evil.example' });
   await refuse('no session', 401, /Đăng nhập lại/, 'bad', BAD, { anon: true });
@@ -250,7 +251,8 @@ try {
   const formula = await send201('f1', `=KT${TAG}`);
   expect(await apost(DUYET, `/${formula.id}`, { st: 'dat', phanHoi: '' }), 200, 'accept formula-named');
   expect(await apost(QL, `/${a3.id}`, { st: 'dat' }), 200, 'accept a3');
-  assert.ok(!/@|"email"|biChan/.test(text(await aget(DUYET, '?st=all'))), "a reviewer's list has no email");
+  assert.ok(!/@|"email"/.test(text(await aget(DUYET, '?st=all'))), "a reviewer's list has no email");
+  assert.ok(json(await aget(DUYET, '?st=all')).items.every((t) => t.biChan === false || t.biChan === true), 'a reviewer is told whether a Gmail is blocked');
   const qa3 = json(await aget(QL, '?st=all')).items.find((t) => t.id === a3.id);
   assert.equal(qa3.email, emailOf('a3')); assert.equal(qa3.biChan, false);
   expect(await aget(DUYET, '/csv'), 403, 'a reviewer has no CSV');
@@ -312,6 +314,70 @@ try {
   expect(await apost(DUYET, `/${g.g4}`, { st: 'dat' }), 200, 'a reviewer judges one by hand');
   ok('bulk approval: ids are required (1 to 200, valid codes); only the named pictures that are still waiting are accepted, with counts; nothing else changes');
 
+
+  let rpcId0 = 0;
+  const mcp0 = async (name, args) => {
+    const x = await request({ method: 'POST', path: '/mcp', headers: { Origin: `http://${HOST_ADMIN}`, 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_MCP_CODE}` }, body: { jsonrpc: '2.0', id: ++rpcId0, method: 'tools/call', params: { name, arguments: args } } });
+    expect(x, 200, `mcp ${name}`); return json(x).result;
+  };
+
+  // ---------- two reviewers: the second one sees a stale card ----------
+  const s1p = await send201('s1', `KT ${TAG} Stale`);
+  expect(await apost(DUYET, `/${s1p.id}`, { st: 'dat', truoc: 'sai' }), 400, 'unknown previous state');
+  expect(await apost(DUYET, `/${s1p.id}`, { st: 'dat', truoc: 'khong' }), 409, 'the card showed another state');
+  assert.equal((await info('s1')).phieu.st, 'cho', 'a refused change leaves the picture alone');
+  expect(await apost(DUYET, `/${s1p.id}`, { st: 'dat', truoc: 'cho' }), 200, 'first reviewer: Đạt');
+  r = await apost(QL, `/${s1p.id}`, { st: 'khong', phanHoi: 'Muộn rồi', truoc: 'cho' });
+  expect(r, 409, 'second reviewer with a stale card'); assert.match(json(r).error, /người khác xử lý/);
+  const s1after = await info('s1');
+  assert.equal(s1after.phieu.st, 'dat'); assert.equal(s1after.coTheGui, false, 'the place was not freed by the stale click');
+  expect(await apost(QL, `/${s1p.id}`, { st: 'khong', phanHoi: 'Đổi ý', truoc: 'dat' }), 200, 'with the right previous state it goes through');
+  expect(await apost(QL, `/${s1p.id}`, { st: 'cho' }), 200, 'no previous state sent: still accepted');
+  ok('two reviewers: the editor sends the state its card showed, a different state now → 409 and nothing changes; the right one (or none) goes through');
+
+  // ---------- one upload at a time per Gmail, idle upload cut ----------
+  const stalled = (cookie, acc) => new Promise((resolve, reject) => {
+    const q = http.request({ host: '127.0.0.1', port: PORT, method: 'POST', path: `/api/phieu/chia-se?acc=${encodeURIComponent(acc)}&server=S1`,
+      headers: { Host: HOST_PLAYER, 'X-Forwarded-For': FWD, Origin: `http://${HOST_PLAYER}`, 'Content-Type': 'image/png', 'Content-Length': 5000, Cookie: cookie } });
+    const out = { closed: new Promise((res) => { q.on('close', res); }), answer: null, req: q };
+    q.on('response', (res) => { out.answer = res.statusCode; res.resume(); });
+    q.on('error', () => {});
+    q.write(Buffer.concat([PNG_HEAD, Buffer.alloc(100, 9)]));
+    setTimeout(() => resolve(out), 300); // the server has the first bytes
+  });
+  const slow = await stalled(await player('u1'), `KT ${TAG} Slow`);
+  r = await send('u1', `KT ${TAG} Slow2`);
+  expect(r, 429, 'a second upload from the same Gmail'); assert.match(json(r).error, /Đang tải một ảnh khác/);
+  const other = await send201('u2', `KT ${TAG} Other upload`); assert.equal(other.st, 'cho'); // another Gmail is not held up
+  const t0 = Date.now();
+  await Promise.race([slow.closed, new Promise((_, rej) => setTimeout(() => rej(new Error('the stalled upload was never cut')), 45000))]);
+  const waited = Date.now() - t0;
+  assert.ok(waited > 20000 && waited < 40000, `the idle upload is cut after about 30 s (${waited} ms)`);
+  await new Promise((s) => setTimeout(s, 700)); // the server removes the half file just after it closes the connection
+  assert.ok(!readdirSync(join(DIR, 'chia-se-anh')).some((f) => f.endsWith('.part')), 'the cut upload leaves no half-written file');
+  assert.equal((await info('u1')).phieu, null, 'nothing was kept');
+  await send201('u1', `KT ${TAG} Slow3`); // the place in flight is free again
+  ok('upload: a second one in flight from the same Gmail → 429 (others are not held up); an upload silent for 30 s is cut, the half file removed and the Gmail can send again');
+
+  // ---------- a blocked Gmail's waiting pictures cannot be approved ----------
+  const x1 = await send201('x1', `KT ${TAG} Blocked1`);
+  const x2 = await send201('x2', `KT ${TAG} Free1`);
+  expect(await apost(QL, '/chan', { id: x1.id, lyDo: 'Kiểm thử' }), 200, 'block x1 (its picture stays waiting)');
+  assert.equal((await info('x1')).phieu.st, 'cho', 'blocking does not reject the waiting picture');
+  let dl = json(await aget(DUYET, '?st=cho'));
+  const dx1 = dl.items.find((t) => t.id === x1.id);
+  assert.equal(dx1.biChan, true); assert.ok(!('email' in dx1), 'a reviewer sees the block but no email');
+  assert.equal(dl.items.find((t) => t.id === x2.id).biChan, false);
+  r = await apost(DUYET, `/${x1.id}`, { st: 'dat' });
+  expect(r, 409, 'approve a blocked Gmail'); assert.match(json(r).error, /đã bị chặn/);
+  r = await apost(DUYET, '/duyet-nhom', { ids: [x1.id, x2.id] });
+  expect(r, 200, 'bulk with a blocked one'); assert.deepEqual(json(r).ids, [x2.id]); assert.equal(json(r).boQua, 1, 'the blocked one is counted as skipped');
+  assert.equal((await info('x1')).phieu.st, 'cho');
+  assert.equal((await mcp0('dat_qua_chia_se', { id: x1.id })).isError, true, 'Claude cannot approve it either');
+  expect(await apost(DUYET, `/${x1.id}`, { st: 'khong', phanHoi: 'Không hợp lệ' }), 200, 'refusing it is allowed');
+  expect(await apost(QL, '/bo-chan', { email: emailOf('x1') }), 200, 'unblock x1');
+  ok('blocked Gmail: a reviewer sees biChan (no email), cannot approve it one by one, in bulk (counted as skipped) or through Claude; blocking leaves it waiting; refusing still works');
+
   // ---------- Claude's tools ----------
   let rpcId = 0;
   const rpc = (method, params) => request({ method: 'POST', path: '/mcp', headers: { Origin: `http://${HOST_ADMIN}`, 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_MCP_CODE}` }, body: { jsonrpc: '2.0', id: ++rpcId, method, params } });
@@ -346,7 +412,7 @@ try {
     if (admins[QL]) {
       const items = json(await aget(QL, '?st=all')).items;
       for (const t of items.filter((x) => x.acc.includes(TAG) && x.st !== 'khong')) await apost(QL, `/${t.id}`, { st: 'khong', phanHoi: 'kiểm thử' });
-      for (const k of ['a4', 'a5']) await apost(QL, '/bo-chan', { email: emailOf(k) });
+      for (const k of ['a4', 'a5', 'x1']) await apost(QL, '/bo-chan', { email: emailOf(k) });
       if (before) await settingsPut({ bat: before.bat, moLuc: before.moLuc, dongLuc: before.dongLuc, tenQua: before.tenQua, loiDan: before.loiDan });
     }
   } catch (e) { console.error('cleanup:', e.message); }

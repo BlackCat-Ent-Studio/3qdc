@@ -61,7 +61,8 @@ export const playerShare = (t, code = '') => ({ id: t.id, ngay: dayOfShare(t), l
 
 // ---------- blocked Gmail ----------
 export async function listBlocks() { return (await blocks.load()).items.slice().reverse(); }
-export async function isBlocked(email) { return (await blocks.load()).items.some((b) => sameEmail(b.email, email)); }
+const emailBlocked = async (email) => (await blocks.load()).items.some((b) => sameEmail(b.email, email));
+export const isBlocked = emailBlocked;
 
 /** → { item } | { already: item } */
 export function blockEmail(email, by, lyDo) {
@@ -186,15 +187,19 @@ const stamp = (t, st, phanHoi, username) => {
 
 /**
  * Sets a picture to cho / dat / khong. `onlyWaiting` (Claude's tools) leaves a picture somebody already handled alone.
- * Bringing a refused picture back to cho / dat is refused while the player holds the place with another picture.
- * → { item } | { notFound } | { already: item } | { conflict: sentence }
+ * `truoc` (the editor) = the state the reviewer's card showed: when the picture is in another state now, nothing changes.
+ * A blocked Gmail's picture is never set to dat. Bringing a refused picture back to cho / dat is refused while the player holds
+ * the place with another picture.
+ * → { item } | { notFound } | { already: item } | { stale: item } | { blocked: true } | { conflict: sentence }
  */
-export function setShareState(id, st, phanHoi, username, { onlyWaiting = false } = {}) {
+export function setShareState(id, st, phanHoi, username, { onlyWaiting = false, truoc = '' } = {}) {
   return exclusive(async (commit) => {
     const list = await shares.load();
     const t = list.items.find((x) => x.id === id);
     if (!t) return { notFound: true };
     if (onlyWaiting && t.st !== 'cho') return { already: t };
+    if (truoc && t.st !== truoc) return { stale: t };
+    if (st === 'dat' && t.st !== 'dat' && await emailBlocked(t.email)) return { blocked: true };
     if (t.st === 'khong' && st !== 'khong') {
       const ev = await getEvent(eventOf(t));
       if (clash(list.items, eventOf(t), ev ? ev.gioiHan : 'moi-ngay', dayOfShare(t), t.email, t.accKey, t.server, t.id)) {
@@ -208,16 +213,17 @@ export function setShareState(id, st, phanHoi, username, { onlyWaiting = false }
 }
 
 /**
- * Marks accepted the pictures in `ids` that are still waiting in event `suKien` (others in the list are left alone).
+ * Marks accepted the pictures in `ids` that are still waiting in event `suKien` (others in the list, and those of a blocked Gmail, are left alone).
  * → the ids accepted
  */
 export function approveIds(ids, username, suKien) {
   return exclusive(async (commit) => {
     const list = await shares.load();
     const only = new Set(ids);
+    const barred = new Set((await blocks.load()).items.map((b) => b.email.toLowerCase()));
     const done = [];
     for (const t of list.items) {
-      if (t.st !== 'cho' || !only.has(t.id) || eventOf(t) !== suKien) continue;
+      if (t.st !== 'cho' || !only.has(t.id) || eventOf(t) !== suKien || barred.has(t.email.toLowerCase())) continue;
       stamp(t, 'dat', '', username);
       done.push(t.id);
     }

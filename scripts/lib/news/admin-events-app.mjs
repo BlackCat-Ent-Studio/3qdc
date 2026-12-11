@@ -96,12 +96,12 @@ export function adminEvents(K) {
       const done = t.st !== 'cho';
       return `<div class="qc-top"><b class="qc-name">${who}</b>${pill(t)}</div>
 <div class="qc-meta"><span>Máy chủ ${esc(t.serverTen || t.server)}</span><span class="sh-num">Gửi ${fmtTime(t.luc)}</span></div>
-${full ? `<div class="qc-mail">${P.mail}<span>${esc(t.email)}</span>${t.biChan ? '<span class="sh-badge sh-b-danger">Đã chặn</span>' : ''}</div>` : ''}
+${full ? `<div class="qc-mail">${P.mail}<span>${esc(t.email)}</span>${t.biChan ? '<span class="sh-badge sh-b-danger">Đã chặn</span>' : ''}</div>` : (t.biChan ? '<div class="qc-mail"><span class="sh-badge sh-b-danger">Đã chặn</span></div>' : '')}
 ${done && t.xuLyBoi ? `<div class="qc-by">${esc(t.xuLyBoi)} · ${fmtTime(t.xuLyLuc)}</div>` : ''}
 ${t.phanHoi ? `<div class="pt-reply">${esc(t.phanHoi)}</div>` : ''}
 ${t.st === 'dat' && e && e.code ? `<div class="qc-code">${P.key}<span>Mã code của sự kiện: <b>${esc(e.code)}</b></span></div>` : ''}
 <div class="qc-acts" data-acts="${esc(t.id)}">${t.st === 'cho'
-    ? `<button type="button" class="sh-btn sh-btn-primary qc-btn" data-ok="${esc(t.id)}">${I.check} Đạt</button><button type="button" class="sh-btn qc-btn" data-no="${esc(t.id)}">Không đạt</button>`
+    ? `<button type="button" class="sh-btn sh-btn-primary qc-btn" data-ok="${esc(t.id)}"${t.biChan ? ' disabled title="Gmail này đã bị chặn, không duyệt Đạt được"' : ''}>${I.check} Đạt</button><button type="button" class="sh-btn qc-btn" data-no="${esc(t.id)}">Không đạt</button>`
     : `<button type="button" class="sh-btn sh-btn-ghost qc-btn" data-back="${esc(t.id)}">${P.undo} Đưa về Đang chờ</button>`}
 ${full ? (t.biChan ? `<button type="button" class="sh-btn sh-btn-ghost qc-btn" data-unban="${esc(t.id)}">Bỏ chặn Gmail</button>` : `<button type="button" class="sh-btn sh-btn-ghost sh-danger qc-btn" data-ban="${esc(t.id)}">${P.ban} Chặn Gmail</button>`) : ''}</div>`;
     }
@@ -212,9 +212,15 @@ ${full ? `<div class="sh-r"><button type="button" class="sh-btn" id="qc-blocks">
 
     async function decide(id, st, phanHoi, btn) {
       if (btn) btn.disabled = true;
-      const r = await api('POST', `/qua-chia-se/${id}`, { st, phanHoi: phanHoi || '' });
+      const shownSt = (byId(id) || {}).st || '';
+      const r = await api('POST', `/qua-chia-se/${id}`, { st, phanHoi: phanHoi || '', truoc: shownSt });
       if (stale()) return;
-      if (!r.ok) { if (btn) btn.disabled = false; if (r.status !== 401) toast(r.data.error || 'Không đổi được trạng thái.'); return; }
+      if (!r.ok) {
+        if (btn) btn.disabled = false;
+        if (r.status !== 401) toast(r.data.error || 'Không đổi được trạng thái.');
+        if (r.status === 409) await reload(false);
+        return;
+      }
       applied(r.data.item);
       toast(st === 'dat' ? 'Đã duyệt: Đạt' : st === 'khong' ? 'Đã duyệt: Không đạt' : 'Đã đưa ảnh về Đang chờ');
     }
@@ -267,7 +273,7 @@ ${full ? `<div class="sh-r"><button type="button" class="sh-btn" id="qc-blocks">
     async function bulk() {
       const ids = [...sel].filter((id) => { const t = byId(id); return t && t.st === 'cho'; });
       if (!ids.length) return;
-      K.confirmDlg({ title: `Duyệt Đạt ${fmtNum(ids.length)} phiếu?`, body: 'Người chơi sẽ thấy phiếu Đạt' + (evOf().code ? ' và mã code của sự kiện' : '') + '. Phiếu đã có người xử lý trước đó sẽ được bỏ qua.', ok: `Đạt ${fmtNum(ids.length)} phiếu`, danger: false }, async () => {
+      K.confirmDlg({ title: `Duyệt Đạt ${fmtNum(ids.length)} phiếu?`, body: 'Người chơi sẽ thấy phiếu Đạt' + (evOf().code ? ' và mã code của sự kiện' : '') + '. Phiếu đã có người xử lý trước đó hoặc của Gmail bị chặn sẽ được bỏ qua.', ok: `Đạt ${fmtNum(ids.length)} phiếu`, danger: false }, async () => {
         const btn = $('#qc-bulk');
         if (btn) btn.disabled = true;
         let done = 0, skipped = 0, failed = '';
@@ -277,7 +283,7 @@ ${full ? `<div class="sh-r"><button type="button" class="sh-btn" id="qc-blocks">
           if (!r.ok) { failed = r.data.error || 'Không duyệt được.'; break; }
           done += r.data.soLuong; skipped += r.data.boQua;
         }
-        toast(`Đã duyệt Đạt ${fmtNum(done)} phiếu${skipped ? `, bỏ qua ${fmtNum(skipped)} (đã xử lý)` : ''}${failed ? '. Dừng giữa chừng: ' + failed : ''}`);
+        toast(`Đã duyệt Đạt ${fmtNum(done)} phiếu${skipped ? `, bỏ qua ${fmtNum(skipped)} (đã xử lý hoặc Gmail bị chặn)` : ''}${failed ? '. Dừng giữa chừng: ' + failed : ''}`);
         await reload(false);
       });
     }
