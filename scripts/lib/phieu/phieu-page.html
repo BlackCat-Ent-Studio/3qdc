@@ -488,8 +488,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   });
   function historyList(ev) {
     var all = picItems(ev); if (!all.length) return "";
+    var cur = curItem(ev); // the status card above already shows this entry's code
     return '<h3 class="hgrp2">Các lần đã gửi</h3><ul class="plist">' + all.map(function (t) {
-      return '<li><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + STAMP_ANH[t.st] + '">' + ST_ANH[t.st] + "</span>" + (t.phanHoi ? '<span class="pl-note">' + esc(t.phanHoi) + "</span>" : "") + codeBox(t) + "</li>";
+      return '<li><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + STAMP_ANH[t.st] + '">' + ST_ANH[t.st] + "</span>" + (t.phanHoi ? '<span class="pl-note">' + esc(t.phanHoi) + "</span>" : "") + (cur && cur.id === t.id ? "" : codeBox(t)) + "</li>";
     }).join("") + "</ul>";
   }
   function statusHtml(ev) {

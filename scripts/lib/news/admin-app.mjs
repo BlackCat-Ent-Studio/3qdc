@@ -7,7 +7,7 @@
 // security boundary — it only keeps the screens honest.
 // No inline event attributes anywhere: the page's Content-Security-Policy would block them.
 
-export function adminApp(adminNews, adminParts, adminTrash, adminAccess, adminAuth) {
+export function adminApp(adminNews, adminParts, adminTrash, adminAccess, adminAuth, adminEvents) {
   const DATA = JSON.parse(document.getElementById('adm-data').textContent);
   const CATS = DATA.cats, LIB = DATA.library, HOST = DATA.host, LOGO = DATA.logo, MARKS = DATA.marks || {}, THEME_KEY = DATA.themeKey;
   const app = document.getElementById('app');
@@ -124,7 +124,7 @@ export function adminApp(adminNews, adminParts, adminTrash, adminAccess, adminAu
   const isSingle = () => !isOwner() && GAMES.length === 1;
 
   // The API addresses below belong to a part and are reached through the open game: /g/<game>/…
-  const PART_PATHS = ['/anh', '/bai', '/thung-rac', '/phieu-be-ngoan', '/dang-ky-som', '/nhac', '/bang-xep-hang'];
+  const PART_PATHS = ['/anh', '/bai', '/thung-rac', '/phieu-be-ngoan', '/qua-chia-se', '/su-kien', '/dang-ky-som', '/nhac', '/bang-xep-hang'];
   const gp = (p) => (PART_PATHS.some((x) => p === x || p.startsWith(x + '/') || p.startsWith(x + '?')) ? '/g/' + curGame + p : p);
 
   // Loads /toi: who is signed in and which games they can open. Resolves the answer (the caller checks .ok).
@@ -161,13 +161,17 @@ export function adminApp(adminNews, adminParts, adminTrash, adminAccess, adminAu
     link: svgIcon('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>'),
     key: svgIcon('<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/>'),
     list: svgIcon('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'),
+    image: svgIcon('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/>'),
+    calendar: svgIcon('<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
   };
   // the part each tab belongs to (the trash belongs to the game, not to one part)
-  const PART_OF = { posts: 'tin-tuc', trash: 'thung-rac', phieu: 'phieu-be-ngoan', signup: 'dang-ky-som', music: 'nhac', bxh: 'bang-xep-hang' };
+  const PART_OF = { posts: 'tin-tuc', trash: 'thung-rac', phieu: 'phieu-be-ngoan', chiase: 'phieu-be-ngoan', sukien: 'phieu-be-ngoan', signup: 'dang-ky-som', music: 'nhac', bxh: 'bang-xep-hang' };
   const partName = (g, tab) => ((g.parts.find((p) => p.id === PART_OF[tab]) || {}).name) || tab;
   // menu entries read as the part (news = "Tin tức"); the game's trash is the last entry
   const menuLabel = (g, m) => (m[0] === 'posts' ? partName(g, 'posts') : m[2]);
-  const TAB_ICON = { posts: I.news, trash: I.trash, phieu: I.ticket, signup: I.userplus, music: I.music, bxh: I.rank };
+  // three menu entries share the part Phiếu Bé Ngoan; each lights only its own tab
+  const EVENT_TABS = ['phieu', 'chiase', 'sukien'];
+  const TAB_ICON = { posts: I.news, trash: I.trash, phieu: I.ticket, chiase: I.image, sukien: I.calendar, signup: I.userplus, music: I.music, bxh: I.rank };
 
   // A game's mark: a picture, or a few letters on the game's colour (sizes in px)
   function tile(g, size) {
@@ -294,7 +298,8 @@ ${newsSite ? `<div class="sh-foot"><a href="https://${esc(newsSite.host)}/tin-tu
   }
 
   // every signed-in screen starts with this and then writes its own <main class="wrap">
-  function header(active) { return sideHtml(active) + topHtml(active); }
+  // headTab is what the side bar repaint (when the counts arrive) marks, so it must already be right before the screen's own data is back
+  function header(active) { headTab = active || headTab; return sideHtml(active) + topHtml(active); }
 
   async function doLogout(confirmed) {
     if (!confirmed && dirty()) return leaveDlg(() => doLogout(true));
@@ -392,7 +397,7 @@ ${newsSite ? `<div class="sh-foot"><a href="https://${esc(newsSite.host)}/tin-tu
     }
     const tabs = g.menu.map((m) => {
       const n = tabCount(g.id, m[0]);
-      return `<a class="sh-tab" href="${esc(menuHref(g, m))}"${nav.part && PART_OF[m[0]] === PART_OF[tab] ? ' aria-current="page"' : ''}>${esc(menuLabel(g, m))}${n ? `<span class="sh-cnt" aria-label="${n} việc chờ">${n}</span>` : ''}</a>`;
+      return `<a class="sh-tab" href="${esc(menuHref(g, m))}"${nav.part && (m[0] === tab || (PART_OF[m[0]] === PART_OF[tab] && !EVENT_TABS.includes(tab))) ? ' aria-current="page"' : ''}>${esc(menuLabel(g, m))}${n ? `<span class="sh-cnt" aria-label="${n} việc chờ">${n}</span>` : ''}</a>`;
     }).join('');
     return `<div class="sh-ghead" id="sh-ghead">${tile(g, 44)}<div><h1>${esc(g.name)}</h1><div class="sh-hosts">${hosts.map((s) => `<span><span class="ov-sdot off" role="img" aria-label="Đang kiểm tra" title="Đang kiểm tra" data-site="${esc(g.id + '/' + s.id)}"></span>${esc(s.name)}: <span class="sh-mono">${esc(s.host)}</span></span>`).join('')}</div></div><div class="sh-r">${right}</div></div>
 <nav class="sh-tabs" id="sh-tabs" aria-label="Phần của ${esc(g.name)}">${tabs}</nav>`;
@@ -706,6 +711,13 @@ ${g.sites.length ? `<div>${I.layers} <span class="ov-mono">${esc(siteHost(g, g.s
     loginAgain: (msg) => { me = null; renderLogin(msg); }, gameHead: gameHeadHtml, paintHead,
   });
 
+  // ---------- picture review and the event manager (admin-events-app.mjs) ----------
+  const EVENTS = adminEvents({
+    $, $$, esc, api, toast, can, gp, header, app, I, svgIcon, fmtTime, confirmDlg, openOverlay,
+    screen: () => screen, me: () => me, game: () => gameOf(curGame), cleanupEditor,
+    gameHead: gameHeadHtml, paintHead,
+  });
+
   // ---------- the owner's screens (admin-access-app.mjs) and the pages before sign-in (admin-auth-app.mjs) ----------
   const ACCESS = adminAccess({
     $, $$, esc, api, toast, header, app, I, svgIcon, fmtTime, siteNowLocal, initials, tile, armDelete, LOG_WORDS,
@@ -732,6 +744,8 @@ ${g.sites.length ? `<div>${I.layers} <span class="ov-mono">${esc(siteHost(g, g.s
     { test: (r) => r === '/bang-xep-hang', mod: 'bang-xep-hang', perm: 'cap-nhat', tab: 'bxh', draw: () => PARTS.renderBxh() },
     { test: (r) => r === '/dang-ky-som', mod: 'dang-ky-som', perm: 'quan-ly', tab: 'signup', draw: () => PARTS.renderSignups() },
     { test: (r) => r === '/phieu-be-ngoan', mod: 'phieu-be-ngoan', perm: 'duyet', tab: 'phieu', draw: () => PARTS.renderPhieu() },
+    { test: (r) => r === '/qua-chia-se', mod: 'phieu-be-ngoan', perm: 'duyet', tab: 'chiase', draw: () => EVENTS.renderShare() },
+    { test: (r) => r === '/su-kien', mod: 'phieu-be-ngoan', perm: 'quan-ly', tab: 'sukien', draw: () => EVENTS.renderEvents() },
     { test: (r) => /^\/thung-rac(\/[a-z-]+)?$/.test(r), trash: true, tab: 'trash', draw: (r) => TRASH.renderTrash(r.slice(11)) },
     { test: (r) => r === '/', mod: 'tin-tuc', perm: 'viet', tab: 'posts', draw: () => NEWS.renderList() },
   ];

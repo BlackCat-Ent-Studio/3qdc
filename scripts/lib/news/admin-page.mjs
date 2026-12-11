@@ -17,6 +17,8 @@ import { renderDetailPage } from './news-pages.mjs';
 import { adminApp } from './admin-app.mjs';
 import { adminNews } from './admin-news-app.mjs';
 import { adminParts } from './admin-parts-app.mjs';
+import { adminEvents } from './admin-events-app.mjs';
+import { EVENTS_CSS } from './admin-events-css.mjs';
 import { adminTrash } from './admin-trash-app.mjs';
 import { PARTS_CSS } from './admin-parts-css.mjs';
 import { adminAccess } from './admin-access-app.mjs';
@@ -183,14 +185,14 @@ function appPage(nonce) {
 <title>Quản trị | wanmeivn.com</title>
 <link rel="icon" href="${LOGO}">
 <link rel="stylesheet" href="${FONTS}">
-<style>${NEWS_CSS}${ADMIN_CSS}${SHELL_CSS}${UI_CSS}${NEWS_ADMIN_CSS}${PARTS_CSS}${ACCESS_CSS}${AUTH_CSS}</style>
+<style>${NEWS_CSS}${ADMIN_CSS}${SHELL_CSS}${UI_CSS}${NEWS_ADMIN_CSS}${PARTS_CSS}${EVENTS_CSS}${ACCESS_CSS}${AUTH_CSS}</style>
 </head><body>
 <div id="app"><div class="au"><p class="au-foot" style="margin:auto">Đang tải…</p></div></div>
 <div id="overlay"></div>
 <div class="sh-toasts" id="toasts" role="region" aria-label="Thông báo" aria-live="polite"></div>
 <noscript><p style="padding:20px">Trang quản trị cần bật JavaScript.</p></noscript>
 <script type="application/json" id="adm-data" nonce="${nonce}">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
-<script nonce="${nonce}">(${adminApp.toString()})(${adminNews.toString()}, ${adminParts.toString()}, ${adminTrash.toString()}, ${adminAccess.toString()}, ${adminAuth.toString()});</script>
+<script nonce="${nonce}">(${adminApp.toString()})(${adminNews.toString()}, ${adminParts.toString()}, ${adminTrash.toString()}, ${adminAccess.toString()}, ${adminAuth.toString()}, ${adminEvents.toString()});</script>
 </body></html>`;
 }
 

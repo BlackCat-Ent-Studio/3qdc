@@ -27,14 +27,15 @@ export function adminParts(K) {
   // Players ask for gifts on the ticket site, one ticket a day. Give the gifts in the game, then mark the ticket given (or
   // refused) here with an optional reply: the player sees both in their history.
   const PHIEU_ST = { cho: ['Đang chờ', 'sh-b-warn'], tra: ['Đã trả', 'sh-b-ok'], tu: ['Từ chối', 'sh-b-danger'] };
-  const phieuView = { ngay: 'hom-nay', st: 'all' };
+  const phieuView = { ngay: 'hom-nay', st: 'all', su: '' }; // su = the event of the list; only used when the site has several ticket events
 
   async function renderPhieu() {
     K.cleanupEditor();
     const mine = K.screen();
     const g = K.game();
     app.innerHTML = header('phieu') + loading('Đang tải phiếu…');
-    const qs = () => `ngay=${phieuView.ngay}&st=${phieuView.st}`;
+    let events = []; // the ticket events (kind phieu); a picker shows only when there is more than one
+    const qs = () => `ngay=${phieuView.ngay}&st=${phieuView.st}${phieuView.su ? '&su-kien=' + encodeURIComponent(phieuView.su) : ''}`;
 
     const load = async () => {
       const r = await api('GET', `/phieu-be-ngoan?${qs()}`);
@@ -52,6 +53,7 @@ export function adminParts(K) {
 <div class="sh-toolbar pt-toolbar"><p class="pt-intro">Người chơi gửi phiếu ở <a href="https://${esc(ticketSite)}/" target="_blank" rel="noopener">${esc(ticketSite)}</a>. Trả quà trong game xong thì bấm <b>Đã trả</b>, người chơi sẽ thấy trong lịch sử.</p>
 ${full ? `<div class="sh-r"><a class="sh-btn" href="/quan-tri/api${gp('/phieu-be-ngoan/csv')}?${qs()}" download>${P.download} Xuất CSV</a></div>` : ''}</div>
 <div class="sh-toolbar"><div class="sh-seg" role="group" aria-label="Lọc theo trạng thái">${['all', 'cho', 'tra', 'tu'].map((s) => `<button type="button" aria-pressed="${phieuView.st === s}" data-pst="${s}">${s === 'all' ? 'Tất cả' : PHIEU_ST[s][0]}<span class="n sh-num">${fmtNum(c[s])}</span></button>`).join('')}</div>
+${events.length > 1 ? `<label class="sh-sr" for="fsu">Sự kiện</label><select id="fsu" class="sh-select">${events.map((x) => `<option value="${esc(x.id)}"${phieuView.su === x.id ? ' selected' : ''}>${esc(x.ten)}${x.bat ? '' : ' (tắt)'}</option>`).join('')}</select>` : ''}
 <label class="sh-sr" for="fngay">Ngày gửi</label><select id="fngay" class="sh-select">${[['hom-nay', 'Hôm nay'], ['hom-qua', 'Hôm qua'], ['tat-ca', 'Mọi ngày']].map(([v, l]) => `<option value="${v}"${phieuView.ngay === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
 <span class="sh-faint" style="font-size:var(--text-sm)"><b class="sh-num pt-warn">${fmtNum(d.cho)}</b> phiếu đang chờ (mọi ngày)</span></div>
 <div class="sh-card sh-tbl-wrap"><table class="sh-table pt-table pt-ph"><thead><tr><th>Người chơi</th><th>Quà muốn nhận</th><th>Ghi chú</th><th>Trạng thái</th><th>Xử lý</th></tr></thead><tbody>
@@ -76,6 +78,8 @@ ${full ? '' : '<p class="pt-help">Bạn có quyền Duyệt phiếu: không th�
 
       const again = async () => { const nd = await load(); if (nd) draw(nd); };
       $$('[data-pst]').forEach((b) => b.addEventListener('click', () => { phieuView.st = b.getAttribute('data-pst'); again(); }));
+      const fsu = $('#fsu');
+      if (fsu) fsu.addEventListener('change', async (e) => { phieuView.su = e.target.value; await again(); const f = $('#fsu'); if (f) f.focus(); });
       $('#fngay').addEventListener('change', async (e) => { phieuView.ngay = e.target.value; await again(); const f = $('#fngay'); if (f) f.focus(); });
       $$('[data-set]').forEach((b) => b.addEventListener('click', async () => {
         const id = b.getAttribute('data-id');
@@ -100,6 +104,10 @@ ${full ? '' : '<p class="pt-help">Bạn có quyền Duyệt phiếu: không th�
       }));
     };
 
+    const er = await api('GET', '/su-kien');
+    if (mine !== K.screen() || !K.me()) return;
+    events = er.ok ? er.data.items.filter((x) => x.loai === 'phieu').sort((a, b) => a.thuTu - b.thuTu) : [];
+    if (events.length > 1) { if (!events.some((x) => x.id === phieuView.su)) phieuView.su = (events.find((x) => x.id === 'phieu-be-ngoan') || events[0]).id; } else phieuView.su = '';
     const d = await load();
     if (d) draw(d);
   }
