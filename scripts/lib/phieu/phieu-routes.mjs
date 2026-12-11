@@ -13,7 +13,7 @@ import { clientIp } from '../news/admin-auth.mjs';
 import { siteNow } from '../news/news-files.mjs';
 import { isPhieuHost, ORIGINS, GOOGLE_CLIENT_ID, DEV_LOGIN, SERVERS, cleanAcc, ACC_MAX, GIFTS_MAX, GIFT_MAX, NOTE_MAX } from './phieu-config.mjs';
 import { addPhieu, myPhieu, allMyPhieu, playerView, dayOf, eventOf as ticketEvent } from './phieu-store.mjs';
-import { myShares, isBlocked, mayShare, addShare, newShareId, playerShare, eventOf as eventOfShare } from './chia-se-store.mjs';
+import { myShares, isBlocked, mayShare, addShare, newShareId, playerShare, shareStanding, eventOf as eventOfShare } from './chia-se-store.mjs';
 import { listEvents, getEvent, resolveEvent } from './su-kien-store.mjs';
 import { publicEvent, refusalText, eventOpen, TICKET_EVENT } from './su-kien-config.mjs';
 import { siteNowSeconds } from '../news/news-files.mjs';
@@ -82,15 +82,8 @@ async function shareInfo(req, res) {
   if (!me) return sendJson(req, res, 200, { caiDat, dangNhap: false });
   const mine = await myShares(me.email, r.event.id);
   const biChan = await isBlocked(me.email);
-  const holding = mine.find((t) => t.st !== 'khong');
-  const current = holding || mine[0];
-  return sendJson(req, res, 200, {
-    caiDat, dangNhap: true, email: me.email, biChan,
-    // the picture that holds the player's place, else the latest refused one (the page shows its reply and offers to send again)
-    phieu: current ? playerShare(current) : null,
-    lichSu: mine.map(playerShare),
-    coTheGui: caiDat.dangMo && !biChan && !holding,
-  });
+  // phieu = the picture that holds the player's place (today's with 'moi-ngay'), else the newest (the page shows its reply and offers to send again)
+  return sendJson(req, res, 200, { caiDat, dangNhap: true, email: me.email, biChan, ...shareStanding(mine, r.event, caiDat.dangMo, biChan) });
 }
 
 // POST /api/phieu/chia-se?acc=&server=: one picture for the signed-in Gmail. Everything that can be refused is checked before
@@ -112,9 +105,13 @@ async function shareSend(req, res) {
   if (!acc) return sendJson(req, res, 400, { error: `Tên nhân vật tối đa ${ACC_MAX} ký tự và không chứa ký tự ẩn.`, field: 'acc' });
   const server = String(q.get('server') ?? '');
   if (!SERVERS.some((s) => s.id === server && !s.an)) return sendJson(req, res, 400, { error: 'Chọn server.', field: 'server' });
-  const text = (c) => (c.by === 'email'
-    ? { status: 409, body: { error: 'Gmail này đã gửi ảnh chia sẻ rồi, mỗi Gmail chỉ nhận một gói quà.', item: playerShare(c.item) } }
-    : { status: 409, body: { error: 'Nhân vật này ở server này đã gửi ảnh chia sẻ rồi, mỗi nhân vật chỉ nhận một gói quà.', field: 'acc' } });
+  const text = (c) => {
+    const daily = c.gioiHan === 'moi-ngay';
+    if (c.by === 'email') {
+      return { status: 409, body: { error: daily ? 'Hôm nay Gmail này đã gửi ảnh chia sẻ rồi. Quay lại vào ngày mai nhé.' : 'Gmail này đã gửi ảnh chia sẻ rồi, mỗi Gmail chỉ nhận một gói quà.', item: playerShare(c.item) } };
+    }
+    return { status: 409, body: { error: daily ? 'Hôm nay nhân vật này ở server này đã được gửi ảnh rồi. Quay lại vào ngày mai nhé.' : 'Nhân vật này ở server này đã gửi ảnh chia sẻ rồi, mỗi nhân vật chỉ nhận một gói quà.', field: 'acc' } };
+  };
   const answer = async (r) => {
     if (r.refused) return sendJson(req, res, 403, { error: refusalText(r.refused, await getEvent(ev.id)) });
     const t = text(r.clash);
@@ -148,11 +145,10 @@ async function eventsInfo(req, res) {
     if (!(ev.bat && pub.trangThai !== 'da-dong') && !has) continue;
     if (ev.loai === 'phieu') {
       const today = mineT.find((t) => t.ngay === dayOf(now));
-      out.push({ ...pub, ...(me ? { homNay: today ? playerView(today) : null, lichSu: mineT.map(playerView), coTheGui: pub.open && !today } : {}) });
+      const used = ev.gioiHan === 'mot-lan' ? mineT.length > 0 : Boolean(today);
+      out.push({ ...pub, ...(me ? { homNay: today ? playerView(today, ev.code) : null, lichSu: mineT.map((t) => playerView(t, ev.code)), coTheGui: pub.open && !used } : {}) });
     } else {
-      const holding = mineS.find((t) => t.st !== 'khong');
-      const current = holding || mineS[0];
-      out.push({ ...pub, ...(me ? { phieu: current ? playerShare(current) : null, lichSu: mineS.map(playerShare), coTheGui: pub.open && !holding && !blockedNow } : {}) });
+      out.push({ ...pub, ...(me ? shareStanding(mineS, ev, pub.open, blockedNow, now) : {}) });
     }
   }
   return sendJson(req, res, 200, { dangNhap: Boolean(me), ...(me ? { email: me.email, biChan: blockedNow } : {}), bayGio: siteNowSeconds(now), servers: SERVERS, suKien: out });
@@ -182,7 +178,8 @@ async function api(req, res, path) {
     const me = currentPlayer(req);
     if (!me) return sendJson(req, res, 200, { dangNhap: false, clientId: GOOGLE_CLIENT_ID, thu: DEV_LOGIN });
     const { homNay, lichSu } = await myPhieu(me.email);
-    return sendJson(req, res, 200, { dangNhap: true, email: me.email, ten: me.ten, homNay: homNay && playerView(homNay), lichSu: lichSu.map(playerView), servers: SERVERS });
+    const code = ((await getEvent(TICKET_EVENT)) || {}).code || '';
+    return sendJson(req, res, 200, { dangNhap: true, email: me.email, ten: me.ten, homNay: homNay && playerView(homNay, code), lichSu: lichSu.map((t) => playerView(t, code)), servers: SERVERS });
   }
   if (path === '/su-kien') {
     if (!get) return sendJson(req, res, 405, { error: 'Phương thức không hỗ trợ.' }, { Allow: 'GET, HEAD' });
@@ -229,8 +226,8 @@ async function api(req, res, path) {
     if (!gate.open) return sendJson(req, res, 403, { error: refusalText(gate.reason, found.event) });
     const t = readTicket(body);
     if (t.error) return sendJson(req, res, 400, { error: t.error, field: t.field });
-    const r = await addPhieu({ email: me.email, ten: me.ten, ...t.fields, suKien: found.event.id });
-    if (r.already) return sendJson(req, res, 409, { error: 'Hôm nay bạn đã gửi phiếu. Phiếu mới mở lại lúc 00:00.', item: playerView(r.item) });
+    const r = await addPhieu({ email: me.email, ten: me.ten, ...t.fields, suKien: found.event.id, gioiHan: found.event.gioiHan });
+    if (r.already) return sendJson(req, res, 409, { error: found.event.gioiHan === 'mot-lan' ? 'Bạn đã gửi phiếu cho sự kiện này rồi.' : 'Hôm nay bạn đã gửi phiếu. Phiếu mới mở lại lúc 00:00.', item: playerView(r.item) });
     console.log(`[phieu] ${siteNow()} ticket ${r.item.id} sent (${r.item.qua.length} gift line(s))`);
     return sendJson(req, res, 201, { ok: true, item: playerView(r.item) });
   }

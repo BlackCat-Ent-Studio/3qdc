@@ -96,7 +96,9 @@ try {
   assert.ok(old && old.loai === 'phieu' && old.bat, 'Phiếu Bé Ngoan is in the register and on');
   ticketEventBefore = old;
   const shareBefore = all0.find((e) => e.id === 'qua-chia-se');
-  assert.ok(shareBefore && shareBefore.loai === 'anh' && Array.isArray(shareBefore.chuKhoa) && shareBefore.chuKhoa.length, 'Quà chia sẻ is in the register with its keywords');
+  assert.ok(shareBefore && shareBefore.loai === 'anh' && shareBefore.gioiHan === 'moi-ngay', 'Quà chia sẻ is in the register, daily by default');
+  assert.equal(old.gioiHan, 'moi-ngay', 'Phiếu Bé Ngoan is daily (the old rule)');
+  assert.ok(all0.every((e) => !('chuKhoa' in e)), 'no event carries scan keywords');
 
   // ---------- Phiếu Bé Ngoan as it always was ----------
   assert.deepEqual(json(await pget(null, '/api/phieu/toi')).dangNhap, false);
@@ -134,7 +136,7 @@ try {
   const open = json(await pget(null, '/api/phieu/su-kien'));
   assert.equal(open.dangNhap, false); assert.match(open.bayGio, ISO);
   const first = open.suKien.find((e) => e.id === 'phieu-be-ngoan');
-  assert.deepEqual(Object.keys(first).sort(), ['dongLuc', 'id', 'loai', 'loiDan', 'moLuc', 'open', 'reason', 'ten', 'tenQua', 'thuTu', 'trangThai']);
+  assert.deepEqual(Object.keys(first).sort(), ['dongLuc', 'gioiHan', 'id', 'loai', 'loiDan', 'moLuc', 'open', 'reason', 'ten', 'tenQua', 'thuTu', 'trangThai']);
   assert.equal(first.open, true); assert.equal(first.trangThai, 'dang-mo'); assert.equal(first.reason, null);
   assert.ok(!open.suKien.some((e) => e.id === 'qua-chia-se') || shareBefore.bat, 'a switched-off event is not offered');
   const p1 = (await mine('p1')).find((e) => e.id === 'phieu-be-ngoan');
@@ -168,7 +170,7 @@ try {
   const ev2 = json(r).item;
   created.push(ev2.id);
   assert.match(ev2.id, /^kt-[a-z0-9]+-qua-tet-dac-biet$/); assert.equal(ev2.bat, false, 'a new event starts off'); assert.equal(ev2.taoBoi, QL); assert.equal(ev2.loai, 'phieu');
-  assert.ok(!('chuKhoa' in ev2), 'a ticket event has no keywords');
+  assert.equal(ev2.gioiHan, 'moi-ngay', 'a new event is daily by default'); assert.ok(!('chuKhoa' in ev2));
   assert.equal(ev2.trangThai, 'tat'); assert.deepEqual(ev2.dem, { tong: 0, cho: 0 });
   r = await apost(QL, '/su-kien', { loai: 'phieu', ten: tName });
   expect(r, 201, 'the same name again'); created.push(json(r).item.id);
@@ -180,8 +182,7 @@ try {
     [{ loai: 'phieu', ten: 'x', loiDan: 'y'.repeat(601) }, 'loiDan'], [{ loai: 'anh', ten: 'x', tenQua: 'y'.repeat(61) }, 'tenQua'], [{ loai: 'anh', ten: 'x', tenQua: ' ' }, 'tenQua'],
     [{ loai: 'phieu', ten: 'x', moLuc: '31/12/2026' }, 'moLuc'], [{ loai: 'phieu', ten: 'x', moLuc: '2026-02-30T10:00' }, 'moLuc'],
     [{ loai: 'phieu', ten: 'x', moLuc: at(3600e3), dongLuc: at(60e3) }, 'dongLuc'], [{ loai: 'phieu', ten: 'x', moLuc: at(3600e3), dongLuc: at(3600e3) }, 'dongLuc'],
-    [{ loai: 'anh', ten: 'x', chuKhoa: Array.from({ length: 31 }, (_, i) => `k${i}`) }, 'chuKhoa'], [{ loai: 'anh', ten: 'x', chuKhoa: ['y'.repeat(41)] }, 'chuKhoa'],
-    [{ loai: 'anh', ten: 'x', chuKhoa: 'a' }, 'chuKhoa'], [{ loai: 'phieu', ten: 'x', chuKhoa: ['a'] }, 'chuKhoa'],
+    [{ loai: 'anh', ten: 'x', gioiHan: 'hang-tuan' }, 'gioiHan'], [{ loai: 'phieu', ten: 'x', code: 'y'.repeat(65) }, 'code'], [{ loai: 'anh', ten: 'x', code: 'a\nb' }, 'code'], [{ loai: 'phieu', ten: 'x', gioiHan: '' }, 'gioiHan'], [{ loai: 'phieu', ten: 'x', gioiHan: 1 }, 'gioiHan'], [{ loai: 'anh', ten: 'x', gioiHan: null }, 'gioiHan'],
     [{ loai: 'phieu', ten: 'x', thuTu: 0 }, 'thuTu'], [{ loai: 'phieu', ten: 'x', thuTu: 1.5 }, 'thuTu'], [{ loai: 'phieu', ten: 'x', thuTu: 1000 }, 'thuTu'], [{ loai: 'phieu', ten: 'x', thuTu: 'abc' }, 'thuTu'],
     [{ loai: 'phieu', ten: 'x', bat: 'yes' }, 'bat'], [{ loai: 'phieu', ten: 'x\u200by' }, 'ten'],
   ];
@@ -190,6 +191,13 @@ try {
   assert.equal((await events()).length, countBefore, 'a refused event is not added');
   expect(await eventPost(ev2.id, { moLuc: at(3600e3), dongLuc: at(60e3) }), 400, 'update: close before open');
   expect(await eventPost('khong-co', { ten: 'x' }), 404, 'update: unknown id');
+  assert.equal(ev2.code, '', 'a new event has no code');
+  expect(await eventPost(ev2.id, { code: 'y'.repeat(65) }), 400, 'update: code too long');
+  r = await eventPost(ev2.id, { code: ` Q-${TAG} ` }); expect(r, 200, 'update: code'); assert.equal(json(r).item.code, `Q-${TAG}`);
+  r = await eventPost(ev2.id, { code: '' }); expect(r, 200, 'update: code removed'); assert.equal(json(r).item.code, '');
+  expect(await eventPost(ev2.id, { gioiHan: 'mai-mai' }), 400, 'update: unknown limit');
+  r = await eventPost(ev2.id, { gioiHan: 'mot-lan' }); expect(r, 200, 'update: once only'); assert.equal(json(r).item.gioiHan, 'mot-lan');
+  r = await eventPost(ev2.id, { gioiHan: 'moi-ngay' }); expect(r, 200, 'update: daily again'); assert.equal(json(r).item.gioiHan, 'moi-ngay');
   assert.equal(json(await eventPost(ev2.id, { thuTu: '4' })).item.thuTu, 4, 'thuTu may come as digits');
   ok('add / rename: id from the name (no marks, đ → d), numbered when taken, never changes, kind never changes, new event starts off; every field is checked (name, guide, gift, times, order of times, keywords, order number, switch)');
 
@@ -200,11 +208,11 @@ try {
   expect(await aget('thu-bientap', '/su-kien'), 403, 'a news editor cannot read the list');
   expect(await aget(null, '/su-kien'), 401, 'signed out');
   r = await aget(DUYET, '/su-kien');
-  expect(r, 200, 'a reviewer reads the list'); assert.ok(!text(r).includes('chuKhoa'), 'without keywords');
+  expect(r, 200, 'a reviewer reads the list'); assert.ok(!text(r).includes('chuKhoa'));
   assert.ok(json(r).items.every((e) => typeof e.trangThai === 'string' && e.dem && typeof e.dem.cho === 'number'));
-  assert.ok(json(await aget(QL, '/su-kien')).items.some((e) => e.chuKhoa), 'a manager gets the keywords');
+  assert.ok(json(await aget(QL, '/su-kien')).items.every((e) => ['moi-ngay', 'mot-lan'].includes(e.gioiHan)), 'every event shows its limit');
   assert.deepEqual(json(r).loai.map((k) => k.id), ['phieu', 'anh']);
-  ok('rights: a manager adds and changes events, a reviewer only reads the list (no keywords), a news editor and a visitor get nothing');
+  ok('rights: a manager adds and changes events, a reviewer only reads the list, a news editor and a visitor get nothing');
 
   // ---------- an event that is on but not open yet ----------
   expect(await eventPost(ev2.id, { bat: true, moLuc: at(2 * 86400e3 + 5 * 3600e3), dongLuc: at(9 * 86400e3) }), 200, 'on, opens in two days');
@@ -246,9 +254,9 @@ try {
   ok('second ticket event: its own tab and one-a-day, /toi stays on Phiếu Bé Ngoan, lists / CSV (named after the event) split by ?su-kien=, counts per event');
 
   // ---------- a picture event chosen with ?su-kien= ----------
-  r = await apost(QL, '/su-kien', { loai: 'anh', ten: `KT ${TAG} Ảnh`, tenQua: 'Quà thử', bat: true, thuTu: 5, chuKhoa: ['Thử Nghiệm', 'thử nghiệm', 'abc'] });
+  r = await apost(QL, '/su-kien', { loai: 'anh', ten: `KT ${TAG} Ảnh`, tenQua: 'Quà thử', bat: true, thuTu: 5, chuKhoa: ['bo-qua'] });
   expect(r, 201, 'add a picture event'); const ev3 = json(r).item; created.push(ev3.id);
-  assert.deepEqual(ev3.chuKhoa, ['Thử Nghiệm', 'abc'], 'keywords: repeats merge'); assert.equal(ev3.bat, true);
+  assert.ok(!('chuKhoa' in ev3), 'a leftover keywords field is ignored, never stored'); assert.equal(ev3.bat, true); assert.equal(ev3.gioiHan, 'moi-ngay');
   if (shareBefore.bat) expect(await eventPost('qua-chia-se', { bat: false }), 200, 'Quà chia sẻ off for the default test');
   try {
     r = await sendPicture('s1', `KT ${TAG} S1`);
@@ -271,14 +279,15 @@ try {
     expect(await sendPicture('s1', 'KT x', `su-kien=${ev2.id}`), 400, 'a ticket event takes no picture');
     expect(await sendPicture('s1', 'KT x', 'su-kien=BAD%20ID'), 404, 'bad id');
     const info = json(await pget('s1', `/api/phieu/chia-se?su-kien=${ev3.id}`));
-    assert.equal(info.phieu.id, p1pic.id); assert.ok(!('chuKhoa' in info.caiDat));
+    assert.equal(info.phieu.id, p1pic.id); assert.ok(!('chuKhoa' in info.caiDat)); assert.equal(info.caiDat.gioiHan, 'moi-ngay');
     // per-event review: list, bulk approval and CSV see one event only
     l = json(await aget(QL, '/qua-chia-se?st=all'));
     assert.equal(l.suKien.id, 'qua-chia-se', 'the default list is the first switched-on event (Quà chia sẻ again, lower order number)');
     assert.ok(l.items.some((t) => t.id === p1other.id) && !l.items.some((t) => t.id === p1pic.id));
-    r = await apost(DUYET, '/qua-chia-se/duyet-nhom', { suKien: ev3.id });
+    expect(await apost(DUYET, '/qua-chia-se/duyet-nhom', { suKien: ev3.id }), 400, 'bulk needs ids');
+    r = await apost(DUYET, '/qua-chia-se/duyet-nhom', { suKien: ev3.id, ids: [p1other.id] });
     expect(r, 200, 'bulk in one event');
-    assert.ok(!json(r).ids.includes(p1other.id), 'the bulk approval never leaves its event');
+    assert.deepEqual(json(r).ids, [], 'the bulk approval never leaves its event');
     expect(await apost(QL, `/qua-chia-se/${p1pic.id}`, { st: 'dat' }), 200, 'accept');
     r = await aget(QL, `/qua-chia-se/csv?su-kien=${ev3.id}`);
     expect(r, 200, 'csv'); assert.ok(r.headers['content-disposition'].includes(`filename="${ev3.id}-`));
@@ -296,7 +305,7 @@ try {
     for (const name of ['xem_phieu', 'xem_qua_chia_se']) assert.ok(tools.find((t) => t.name === name).inputSchema.properties.su_kien, `${name} takes su_kien`);
     const ds = await mcp('ds_su_kien', {});
     assert.ok(!ds.isError); assert.ok(say(ds).includes('phieu-be-ngoan') && say(ds).includes(ev2.id) && say(ds).includes(ev3.id));
-    assert.ok(ds.structuredContent.items.every((e) => !('chuKhoa' in e) && !('email' in e)));
+    assert.ok(ds.structuredContent.items.every((e) => !('chuKhoa' in e) && !('email' in e) && ['moi-ngay', 'mot-lan'].includes(e.gioiHan)));
     const only2 = await mcp('xem_phieu', { su_kien: ev2.id, ngay: 'tat-ca', trang_thai: 'tat-ca' });
     assert.match(say(only2), new RegExp(`Sự kiện: ${ev2.id}`)); assert.ok(say(only2).includes(`KT ${TAG} p1`) && !say(only2).includes(t1.id), 'only that event');
     const dflt = await mcp('xem_phieu', { ngay: 'tat-ca', trang_thai: 'tat-ca' });

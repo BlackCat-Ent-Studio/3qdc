@@ -157,6 +157,10 @@ h1 { font: 400 clamp(30px, 6vw, 44px)/1.15 var(--font-display); color: var(--gol
 #player .tk-date { font-weight: 700; font-variant-numeric: tabular-nums; }
 #player .tk ul { margin: 0; padding-left: 20px; }
 #player .tk .meta { font-size: 13px; color: var(--ink-soft); }
+#player .codebox { display: grid; gap: 8px; justify-items: center; text-align: center; margin: 8px 0 2px; padding: 14px 12px; border: 2px dashed var(--jade); border-radius: 8px; background: rgba(255,255,255,.35); }
+#player .codebox b.ok { font: 600 16px var(--font-body); color: var(--jade); }
+#player .codebox .code { font: 700 clamp(22px, 5.2vw, 30px) ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; color: var(--paper-ink); word-break: break-all; user-select: all; }
+#player .codebox .copy { cursor: pointer; border: 2px solid var(--jade); background: transparent; color: var(--jade); font: 600 15px var(--font-body); padding: 8px 20px; min-height: 44px; border-radius: 6px; }
 #player .tk .reply { font-size: 13px; color: var(--ink-soft); border-top: 1px dashed #cdb488; padding-top: 6px; }
 #player .stamp { font: 700 12px var(--font-body); letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border: 2px solid currentColor; border-radius: 4px; transform: rotate(-4deg); }
 #player .stamp.tra { color: var(--jade); } #player .stamp.tu { color: var(--seal); } #player .stamp.cho { color: var(--amber); }
@@ -393,7 +397,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     var a = box(ev), s = st(ev), d = s.draft;
     if (ev.homNay) {
       a.innerHTML = '<div class="done">' + (s.justSent ? '<h2>Đã nhận phiếu của Chúa Công</h2><p>Quà sẽ về hòm thư trong game vào ngày mai.</p>' : '<h2>Hôm nay Chúa Công đã gửi phiếu</h2>') +
-        '<p>Phiếu mới mở lại lúc 00:00, còn <span class="clock">' + untilMidnight() + '</span>.</p></div>';
+        '<p>Phiếu mới mở lại lúc 00:00, còn <span class="clock">' + untilMidnight() + '</span>.</p>' + codeBox(ev.homNay) + '</div>';
       return;
     }
     if (!ev.open) { a.innerHTML = lockHtml(ev); return; }
@@ -449,7 +453,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   // ---------- picture event (Quà chia sẻ and kin) ----------
   function dropPreview(s) { if (s.preview) URL.revokeObjectURL(s.preview); s.preview = ""; s.file = null; }
   function sizeText(b) { return b >= 1048576 ? (b / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB"; }
-  // daily events (gioiHan "moi-ngay") take one picture per Vietnam date; without the field the server is still "mot-lan" (once per event)
+  // daily events (gioiHan "moi-ngay") take one picture per Vietnam date; without the field the event counts as "mot-lan" (once per event)
   function daily(ev) { return ev.gioiHan === "moi-ngay"; }
   function today() { return new Date(nowMs() + 7 * 3600e3).toISOString().slice(0, 10); }
   function picItems(ev) { return ev.lichSu && ev.lichSu.length ? ev.lichSu : (ev.phieu ? [ev.phieu] : []); }
@@ -459,10 +463,33 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     if (!daily(ev)) return ev.phieu || last;
     return last && (last.luc || "").slice(0, 10) === today() ? last : null;
   }
+  // the code of an approved entry (the server sends it only then): a box with the code in large text and a copy button
+  function codeBox(t) {
+    if (!t || !t.code) return "";
+    return '<div class="codebox"><b class="ok">Duyệt thành công 🎉</b><span class="code">' + esc(t.code) + '</span><button type="button" class="copy" data-copy="' + esc(t.code) + '">Sao chép</button></div>';
+  }
+  function copyText(text, done) {
+    function fallback() {
+      var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+      document.body.appendChild(ta); ta.select();
+      var okc = false; try { okc = document.execCommand("copy"); } catch (e) { okc = false; }
+      document.body.removeChild(ta); done(okc);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    else fallback();
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-copy]"); if (!b) return;
+    copyText(b.getAttribute("data-copy"), function (okc) {
+      var old = b.getAttribute("data-label") || b.textContent; b.setAttribute("data-label", old);
+      b.textContent = okc ? "Đã chép" : "Chép không được, hãy bôi đen để chép";
+      setTimeout(function () { b.textContent = old; }, 2200);
+    });
+  });
   function historyList(ev) {
     var all = picItems(ev); if (!all.length) return "";
     return '<h3 class="hgrp2">Các lần đã gửi</h3><ul class="plist">' + all.map(function (t) {
-      return '<li><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + STAMP_ANH[t.st] + '">' + ST_ANH[t.st] + "</span>" + (t.phanHoi ? '<span class="pl-note">' + esc(t.phanHoi) + "</span>" : "") + "</li>";
+      return '<li><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + STAMP_ANH[t.st] + '">' + ST_ANH[t.st] + "</span>" + (t.phanHoi ? '<span class="pl-note">' + esc(t.phanHoi) + "</span>" : "") + codeBox(t) + "</li>";
     }).join("") + "</ul>";
   }
   function statusHtml(ev) {
@@ -475,7 +502,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     return '<article class="tk status"><div class="tk-top"><span class="tk-date">' + fmt(p.luc) + '</span><span class="stamp ' + STAMP_ANH[p.st] + '">' + ST_ANH[p.st] + "</span></div>" +
       '<p class="big">' + big + "</p><div>" + sub + "</div>" +
       '<div class="meta">Nhân vật ' + esc(p.acc) + " · " + who + "</div>" +
-      (p.phanHoi ? '<div class="reply">Phản hồi: ' + esc(p.phanHoi) + "</div>" : "") + "</article>";
+      codeBox(p) + (p.phanHoi ? '<div class="reply">Phản hồi: ' + esc(p.phanHoi) + "</div>" : "") + "</article>";
   }
   function renderPhoto(ev) {
     var a = box(ev), s = st(ev), d = s.draft, p = curItem(ev), holding = p && (p.st === "cho" || p.st === "dat");
@@ -560,12 +587,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       var body = list.map(function (t, i) {
         if (ev.loai === "anh") {
           return '<article class="tk"><div class="tk-top"><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + STAMP_ANH[t.st] + '">' + ST_ANH[t.st] + "</span></div>" +
-            '<div class="meta">Nhân vật ' + esc(t.acc) + " · " + esc(t.serverTen || srvName(t.server)) + " · Ảnh chia sẻ</div>" +
+            '<div class="meta">Nhân vật ' + esc(t.acc) + " · " + esc(t.serverTen || srvName(t.server)) + " · Ảnh chia sẻ</div>" + codeBox(t) +
             (t.phanHoi ? '<div class="reply">Phản hồi: ' + esc(t.phanHoi) + "</div>" : "") + "</article>";
         }
         return '<article class="tk"><div class="tk-top"><span class="tk-date">' + fmt(t.luc) + '</span><span class="stamp ' + esc(t.st) + '">' + (ST[t.st] || "") + "</span></div>" +
           "<ul>" + t.qua.map(function (g) { return "<li>" + esc(g) + "</li>"; }).join("") + "</ul>" +
-          '<div class="meta">Nhân vật ' + esc(t.acc) + " · " + esc(srvName(t.server)) + (t.ghiChu ? " · Ghi chú: " + esc(t.ghiChu) : "") + "</div>" +
+          '<div class="meta">Nhân vật ' + esc(t.acc) + " · " + esc(srvName(t.server)) + (t.ghiChu ? " · Ghi chú: " + esc(t.ghiChu) : "") + "</div>" + codeBox(t) +
           (t.phanHoi ? '<div class="reply">Phản hồi: ' + esc(t.phanHoi) + "</div>" : "") +
           // only while the event still takes a ticket today: copy these gifts into the form and jump to it
           (ev.open && !ev.homNay ? '<button type="button" class="btn-reuse" data-reuse="' + esc(ev.id) + ":" + i + '">↺ Dùng lại quà này</button>' : "") + "</article>";
@@ -586,7 +613,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   // ---------- head: title, house rules and schedule of the event being looked at ----------
   var RULES_PHIEU = ["<b>1 phiếu</b> mỗi tài khoản mỗi ngày", "Mở phiếu mới lúc <b>00:00</b> giờ Việt Nam", "Trả quà <b>ngày hôm sau</b>"];
   var RULES_ANH = ["<b>1 ảnh</b> mỗi tài khoản Gmail", "<b>1 lần</b> cho mỗi nhân vật (cùng server)", "Ảnh được người duyệt xem <b>bằng tay</b>"];
-  var RULES_ANH_NGAY = ["<b>1 ảnh</b> mỗi tài khoản Gmail <b>mỗi ngày</b>", "<b>1 lần mỗi ngày</b> cho mỗi nhân vật (cùng server)", "Ảnh được người duyệt xem <b>bằng tay</b>"];
+  var RULES_ANH_NGAY = ["<b>1 ảnh</b> mỗi ngày cho mỗi tài khoản Gmail", "<b>1 lần mỗi ngày</b> cho mỗi nhân vật (cùng server)", "Ảnh được người duyệt xem <b>bằng tay</b>"];
   function timeLine(ev, alone) {
     var p = parts(ev.moLuc), q = parts(ev.dongLuc);
     if (ev.trangThai === "sap-mo") return '<span class="tm">Mở lúc ' + (p ? hm(p) + " · " + p.d + "/" + p.mo + "/" + p.y : "") + "</span>" + (ev.moLuc ? cdSpan(ev.moLuc, "start") : "") +

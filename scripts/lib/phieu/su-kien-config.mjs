@@ -1,8 +1,10 @@
 // su-kien-config.mjs — what an event of the ticket page is, and the rules for its fields. The page is a gateway to several events; each
 // event belongs to a KIND that has its own code:
 //   phieu  a gift ticket (Phiếu Bé Ngoan): up to 10 gift lines and a note, one ticket per Gmail per day per event
-//   anh    a picture sent for a gift (Quà chia sẻ): one picture per Gmail and per character in the event, scanned for review
-// An event is { id, loai, ten, loiDan, tenQua, bat, moLuc, dongLuc, thuTu, chuKhoa (anh only), taoLuc, taoBoi }. The register
+//   anh    a picture sent for a gift (Quà chia sẻ): one picture per Gmail and per character in the event, checked by hand
+// An event is { id, loai, ten, loiDan, tenQua, bat, moLuc, dongLuc, thuTu, gioiHan, code, taoLuc, taoBoi }.
+// code: an optional text the player sees once an entry of theirs is approved (never in the public event list); '' = the event has none.
+// gioiHan: 'moi-ngay' (one entry per Gmail per day; kind anh also one per character per day) or 'mot-lan' (one for the whole event). The register
 // (su-kien-store.mjs) keeps them in su-kien.json; a new event of an existing kind needs no code.
 import { join } from 'node:path';
 import { siteNowSeconds } from '../news/news-files.mjs';
@@ -18,17 +20,15 @@ export const TICKET_EVENT = 'phieu-be-ngoan';
 export const SHARE_EVENT = 'qua-chia-se';
 export const EVENT_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-export const KEYWORDS_DEFAULT = ['3q dai chien', '3qdc', 'dai chien', 'chia se', 'share'];
+export const LIMITS = { 'moi-ngay': 'Mỗi ngày một lần', 'mot-lan': 'Một lần cho cả sự kiện' };
 export const NAME_MAX = 60;
 export const GIFT_NAME_MAX = 60;
 export const GUIDE_MAX = 600;
-export const KEYWORD_MAX = 40;
-export const KEYWORDS_COUNT_MAX = 30;
 export const ORDER_MAX = 999;
+export const CODE_MAX = 64;
 
 export const eventDefaults = (loai) => ({
-  ten: '', loiDan: '', tenQua: loai === 'anh' ? 'Gói quà chia sẻ' : '', bat: false, moLuc: '', dongLuc: '', thuTu: ORDER_MAX,
-  ...(loai === 'anh' ? { chuKhoa: [...KEYWORDS_DEFAULT] } : {}),
+  ten: '', loiDan: '', tenQua: loai === 'anh' ? 'Gói quà chia sẻ' : '', bat: false, moLuc: '', dongLuc: '', thuTu: ORDER_MAX, gioiHan: 'moi-ngay', code: '',
 });
 
 // "2026-12-11T20:00" (also with seconds, a space for the T, or +07:00) → "2026-12-11T20:00:00+07:00"; '' stays ''; null when it is not a real time
@@ -88,25 +88,16 @@ export function checkEvent(patch, base) {
     if (!Number.isInteger(n) || n < 1 || n > ORDER_MAX) return { field: 'thuTu', error: `Thứ tự là số nguyên từ 1 đến ${ORDER_MAX}.` };
     s.thuTu = n;
   }
-  if ('chuKhoa' in p) {
-    if (s.loai !== 'anh') {
-      if (Array.isArray(p.chuKhoa) && !p.chuKhoa.length) return { event: s };
-      return { field: 'chuKhoa', error: 'Chữ khoá chỉ dùng cho sự kiện gửi ảnh.' };
-    }
-    if (!Array.isArray(p.chuKhoa)) return { field: 'chuKhoa', error: 'Chữ khoá phải là một danh sách.' };
-    const seen = new Set();
-    const list = [];
-    for (const raw of p.chuKhoa) {
-      const t = cleanLine(raw, KEYWORD_MAX + 1);
-      if (!t) continue;
-      if (t.length > KEYWORD_MAX) return { field: 'chuKhoa', error: `Mỗi chữ khoá tối đa ${KEYWORD_MAX} ký tự.` };
-      if (/\p{C}/u.test(t)) return { field: 'chuKhoa', error: 'Chữ khoá không được chứa ký tự ẩn.' };
-      const k = t.toLowerCase();
-      if (!seen.has(k)) { seen.add(k); list.push(t); }
-    }
-    if (list.length > KEYWORDS_COUNT_MAX) return { field: 'chuKhoa', error: `Tối đa ${KEYWORDS_COUNT_MAX} chữ khoá.` };
-    // an empty list would make every picture look unmatched: the starting list stays
-    s.chuKhoa = list.length ? list : [...KEYWORDS_DEFAULT];
+  if ('code' in p) {
+    if (p.code !== null && typeof p.code !== 'string') return { field: 'code', error: 'Code phải là chữ (để trống nếu sự kiện không dùng code).' };
+    const t = String(p.code ?? '').trim();
+    if (/[\p{C}\p{Zl}\p{Zp}]/u.test(t)) return { field: 'code', error: 'Code không được chứa ký tự ẩn hoặc xuống dòng.' };
+    if (t.length > CODE_MAX) return { field: 'code', error: `Code tối đa ${CODE_MAX} ký tự.` };
+    s.code = t;
+  }
+  if ('gioiHan' in p) {
+    if (typeof p.gioiHan !== 'string' || !Object.hasOwn(LIMITS, p.gioiHan)) return { field: 'gioiHan', error: `Giới hạn gửi chỉ nhận ${Object.keys(LIMITS).join(' hoặc ')}.` };
+    s.gioiHan = p.gioiHan;
   }
   return { event: s };
 }
@@ -149,17 +140,16 @@ export function refusalText(reason, ev) {
 export function publicEvent(ev, now = Date.now()) {
   const e = eventOpen(ev, now);
   return {
-    id: ev.id, loai: ev.loai, ten: ev.ten, loiDan: ev.loiDan, tenQua: ev.tenQua, thuTu: ev.thuTu,
+    id: ev.id, loai: ev.loai, ten: ev.ten, loiDan: ev.loiDan, tenQua: ev.tenQua, thuTu: ev.thuTu, gioiHan: ev.gioiHan,
     open: e.open, reason: e.reason, trangThai: phaseOf(ev, now), moLuc: ev.moLuc, dongLuc: ev.dongLuc,
   };
 }
 
-/** What the editor shows of an event: everything stored, plus `trangThai`: tat | dang-mo | sap-mo | da-dong. Keywords only when `withKeywords`. */
-export function adminEvent(ev, now = Date.now(), withKeywords = true) {
+/** What the editor shows of an event: everything stored, plus `trangThai`: tat | dang-mo | sap-mo | da-dong. */
+export function adminEvent(ev, now = Date.now()) {
   const e = eventOpen(ev, now);
-  const { chuKhoa, ...rest } = ev;
   return {
-    ...rest, ...(withKeywords && chuKhoa ? { chuKhoa: [...chuKhoa] } : {}),
+    ...ev,
     open: e.open, reason: e.reason, trangThai: ev.bat ? phaseOf(ev, now) : 'tat',
   };
 }

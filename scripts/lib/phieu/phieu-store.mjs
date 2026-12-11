@@ -59,13 +59,15 @@ export const eventOf = (t) => t.suKien || TICKET_EVENT;
 const newId = () => Date.now().toString(36) + randomBytes(3).toString('hex');
 
 // What the player sees of their own ticket (no internal fields).
-export const playerView = (t) => ({ id: t.id, luc: t.luc, ngay: t.ngay, acc: t.acc, server: t.server, qua: t.qua, ghiChu: t.ghiChu, st: t.st, phanHoi: t.phanHoi });
+// `code` = the event's current code: given only on a ticket that was given (st 'tra') in an event that has one.
+export const playerView = (t, code = '') => ({ id: t.id, luc: t.luc, ngay: t.ngay, acc: t.acc, server: t.server, qua: t.qua, ghiChu: t.ghiChu, st: t.st, phanHoi: t.phanHoi, ...(t.st === 'tra' && code ? { code } : {}) });
 
-// Adds a ticket of an event unless this email already has one in that event today. Fields must already be checked. → { ok, item } | { already, item }
-export function addPhieu({ email, ten, acc, server, qua, ghiChu, suKien = TICKET_EVENT }, now = Date.now()) {
+// Adds a ticket of an event unless this email already has one in that event today (`gioiHan` 'moi-ngay', the usual) or at all ('mot-lan').
+// Fields must already be checked. → { ok, item } | { already, item }
+export function addPhieu({ email, ten, acc, server, qua, ghiChu, suKien = TICKET_EVENT, gioiHan = 'moi-ngay' }, now = Date.now()) {
   return exclusive(async (items) => {
     const ngay = dayOf(now);
-    const mine = items.find((t) => t.email === email && t.ngay === ngay && eventOf(t) === suKien);
+    const mine = items.find((t) => t.email === email && (gioiHan === 'mot-lan' || t.ngay === ngay) && eventOf(t) === suKien);
     if (mine) return { value: { already: true, item: mine } };
     const item = { id: newId(), suKien, email, ten: ten || '', acc, server, qua, ghiChu: ghiChu || '', luc: siteNowSeconds(now), ngay, st: 'cho', phanHoi: '', xuLyBoi: '', xuLyLuc: '' };
     items.push(item);

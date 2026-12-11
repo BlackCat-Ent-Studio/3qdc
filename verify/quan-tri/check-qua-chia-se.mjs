@@ -1,16 +1,16 @@
 // check-qua-chia-se.mjs — "Quà chia sẻ": players send one picture for a gift, reviewers judge it in /quan-tri. Covers sending (formats, size,
 // session, Origin, event off / not open / closed), the one-per-Gmail and one-per-character rules and their release by "Không đạt", blocked
-// Gmail, who can see the pictures (and that no public address can), no email for "duyệt phiếu" accounts, the CSV, the scanner's groups and
-// the bulk approval of the clean group, Claude's tools and the record of work.
+// Gmail, who can see the pictures (and that no public address can), no email for "duyệt phiếu" accounts, the CSV, the bulk approval of
+// ticked pictures (ids required), Claude's tools and the record of work. The day-by-day limit (gioiHan) is in check-qua-chia-se-ngay.mjs.
 //   NEWS_INSECURE_COOKIE=1 DATA_ROOT=/srv/_nhap-x-data node verify/quan-tri/check-qua-chia-se.mjs --port 13399     (run from the project folder)
 // Needs the DRAFT server (PHIEU_DEV_LOGIN=1, PHIEU_EXTRA_HOSTS=localhost:<port>) with the test accounts of make-test-accounts.mjs, and write access
-// to DATA_ROOT: the scanner's results are simulated by writing chia-se-quet/<id>.json there. Run it as the user that owns the data.
-// It leaves its own pictures behind as "Không đạt" (names start with "KT"); settings, blocklist and simulated scans are put back.
+// to DATA_ROOT (it looks at the pictures kept there). Run it as the user that owns the data.
+// It leaves its own pictures behind as "Không đạt" (names start with "KT"); settings and blocklist are put back.
 // Each run signs in about 25 players: the draft's per-address limit (120 attempts / 10 min) is dodged by a made-up X-Forwarded-For
 // (the draft trusts it from 127.0.0.1 like Caddy's), so runs can follow each other.
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync, statSync, chownSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { TEST_PASSWORD, TEST_MCP_CODE } from './make-test-accounts.mjs';
 
@@ -20,7 +20,6 @@ const PORT = Number(opt('--port', '13399'));
 if (PORT === 3399) { console.error('port 3399 is the live server: this check writes data, use the draft'); process.exit(2); }
 if (process.env.NEWS_INSECURE_COOKIE !== '1' || !process.env.DATA_ROOT) { console.error('need NEWS_INSECURE_COOKIE=1 and DATA_ROOT (the draft data folder)'); process.exit(2); }
 const DIR = join(process.env.DATA_ROOT, 'games', '3qdc', 'phieu-be-ngoan');
-const SCANS = join(DIR, 'chia-se-quet');
 const AUDIT = join(process.env.DATA_ROOT, 'he-thong', 'nhat-ky-quyen.jsonl');
 const HOST_ADMIN = `127.0.0.1:${PORT}`;
 const HOST_PLAYER = `localhost:${PORT}`;
@@ -91,19 +90,6 @@ async function send(k, acc, { server = 'S1', kind = 'png', body = picture(kind),
 }
 const info = async (k) => json(await request({ host: HOST_PLAYER, path: '/api/phieu/chia-se', headers: k ? { Cookie: await player(k) } : {} }));
 
-// the scanner's result, written by hand (a folder made by a root-run check is handed to the data's owner, so the scanner can still write there)
-const simulated = [];
-function handOver(...paths) {
-  if (process.getuid && process.getuid() === 0) { const o = statSync(DIR); for (const p of paths) chownSync(p, o.uid, o.gid); }
-}
-function scan(id, result) {
-  mkdirSync(SCANS, { recursive: true });
-  const f = join(SCANS, `${id}.json`);
-  writeFileSync(f, JSON.stringify({ phash: 'x', luc: STARTED, ...result }));
-  simulated.push(f);
-  handOver(SCANS, f);
-}
-const CLEAN = { nsfw: 0.02, chuKhoa: ['chia se'], trungVoi: [], xem: 'x.xem.webp' };
 const send201 = async (k, acc, opts) => { const r = await send(k, acc, opts); expect(r, 201, `send ${k} ${acc}`); return json(r).item; };
 const now = () => new Date(Date.now() + 7 * 3600e3);
 const at = (offsetMs) => new Date(now().getTime() + offsetMs).toISOString().slice(0, 16);
@@ -119,7 +105,7 @@ try {
   before = json(await eget(QL)).items.find((e) => e.id === 'qua-chia-se');
 
   // ---------- the event: off, not open, closed, open ----------
-  assert.deepEqual(Object.keys((await info()).caiDat).sort(), ['bat', 'dangMo', 'dongLuc', 'loiDan', 'moLuc', 'tenQua', 'trangThai'], 'the public event settings carry no keywords');
+  assert.deepEqual(Object.keys((await info()).caiDat).sort(), ['bat', 'dangMo', 'dongLuc', 'gioiHan', 'loiDan', 'moLuc', 'tenQua', 'trangThai'], 'the public event settings carry no scan or keyword fields');
   assert.equal((await info()).dangNhap, false);
   expect(await settingsPut({ bat: false }), 200, 'switch off');
   let r = await send('a1', `KT ${TAG} Alpha`);
@@ -134,17 +120,17 @@ try {
   assert.equal((await info('a1')).caiDat.trangThai, 'da-dong');
   expect(await settingsPut({ bat: true, moLuc: at(-3600e3), dongLuc: at(86400e3) }), 200, 'open now');
   assert.equal((await info()).caiDat.trangThai, 'mo');
-  assert.equal(json(await settingsPut({ tenQua: 'Gói thử', loiDan: 'Dòng 1\nDòng 2', chuKhoa: ['Chia Sẻ', 'chia sẻ', '3QDC', 'chia sẻ'] })).caiDat.chuKhoa.length, 2, 'keywords: repeats (any capitals) merge');
-  for (const [patch, field] of [[{ moLuc: '31/12/2026' }, 'moLuc'], [{ moLuc: '2026-02-30T10:00' }, 'moLuc'], [{ moLuc: at(3600e3), dongLuc: at(60e3) }, 'dongLuc'], [{ tenQua: '  ' }, 'tenQua'], [{ bat: 'yes' }, 'bat'], [{ chuKhoa: 'a' }, 'chuKhoa'], [{ loiDan: 'x'.repeat(601) }, 'loiDan']]) {
+  assert.equal(json(await settingsPut({ tenQua: 'Gói thử', loiDan: 'Dòng 1\nDòng 2' })).caiDat.tenQua, 'Gói thử');
+  for (const [patch, field] of [[{ moLuc: '31/12/2026' }, 'moLuc'], [{ moLuc: '2026-02-30T10:00' }, 'moLuc'], [{ moLuc: at(3600e3), dongLuc: at(60e3) }, 'dongLuc'], [{ tenQua: '  ' }, 'tenQua'], [{ bat: 'yes' }, 'bat'], [{ gioiHan: 'hang-tuan' }, 'gioiHan'], [{ loiDan: 'x'.repeat(601) }, 'loiDan']]) {
     r = await settingsPut(patch);
     expect(r, 400, JSON.stringify(patch)); assert.equal(json(r).field, field);
   }
   expect(await epost(DUYET, '/qua-chia-se', { bat: false }), 403, 'a reviewer cannot change the settings');
   expect(await epost(DUYET, '', { loai: 'anh', ten: 'x' }), 403, 'a reviewer cannot add an event');
   r = await eget(DUYET);
-  expect(r, 200, 'a reviewer reads the list'); assert.ok(!text(r).includes('chuKhoa'), 'a reviewer does not get the keywords');
+  expect(r, 200, 'a reviewer reads the list'); assert.ok(!text(r).includes('chuKhoa'));
   expect(await settingsPut({ moLuc: at(-3600e3), dongLuc: at(86400e3), tenQua: 'Gói thử' }), 200, 'back to open');
-  ok('event: off / not yet open / closed refuse a picture with the reason; settings are checked (dates, order, name, keywords, length); only a manager changes them');
+  ok('event: off / not yet open / closed refuse a picture with the reason; settings are checked (dates, order, name, limit, length); only a manager changes them');
 
   // ---------- sending: formats, size, session, Origin ----------
   const alpha = `KT ${TAG} Alpha`;
@@ -186,7 +172,19 @@ try {
   const b1 = await send201('b1', alpha, { server: 'S2' });
   assert.equal(b1.server, 'S2', 'the same name on another server is another character');
   assert.equal((await info('a1')).coTheGui, false);
-  ok('rules: one picture per Gmail; one per character and server (case and spaces ignored); the same name on the other server is allowed');
+  // the daily limit as the player's page gets it (days are moved in check-qua-chia-se-ngay.mjs)
+  const ev = async (k) => json(await request({ host: HOST_PLAYER, path: '/api/phieu/su-kien', headers: { Cookie: await player(k) } })).suKien.find((e) => e.id === 'qua-chia-se');
+  let mineEv = await ev('a1');
+  assert.equal(mineEv.gioiHan, 'moi-ngay'); assert.equal(mineEv.coTheGui, false); assert.equal(mineEv.lichSu.length, 1);
+  assert.deepEqual(Object.keys(mineEv.lichSu[0]).sort(), ['acc', 'id', 'luc', 'ngay', 'phanHoi', 'server', 'serverTen', 'st']);
+  assert.equal(mineEv.lichSu[0].ngay, mineEv.lichSu[0].luc.slice(0, 10));
+  r = await send('a1', `KT ${TAG} Other`); assert.match(json(r).error, /Hôm nay Gmail này đã gửi/);
+  r = await send('b3', alpha); assert.match(json(r).error, /Hôm nay nhân vật này/); assert.equal(json(r).field, 'acc');
+  expect(await settingsPut({ gioiHan: 'mot-lan' }), 200, 'once only');
+  assert.equal((await ev('a1')).gioiHan, 'mot-lan'); assert.equal((await info()).caiDat.gioiHan, 'mot-lan');
+  r = await send('a1', `KT ${TAG} Other`); assert.match(json(r).error, /mỗi Gmail chỉ nhận một gói quà/);
+  expect(await settingsPut({ gioiHan: 'moi-ngay' }), 200, 'daily again');
+  ok('rules: daily limit in the player data, the sentences of both limits; one picture per Gmail; one per character and server (case and spaces ignored); the same name on the other server is allowed');
 
   // ---------- Không đạt frees the place ----------
   expect(await apost(DUYET, `/${a1.id}`, { st: 'khong', phanHoi: 'x'.repeat(161) }), 400, 'reply too long');
@@ -234,24 +232,19 @@ try {
   expect(pic, 200, 'a reviewer');
   assert.equal(pic.headers['content-type'], 'image/jpeg'); assert.match(pic.headers['cache-control'], /private/); assert.match(pic.headers['cache-control'], /no-store/);
   assert.equal(pic.headers['x-content-type-options'], 'nosniff');
-  assert.equal(readFileSync(join(DIR, 'chia-se-anh', `${a2.id}.jpg`)).equals(pic.body), true, 'the original is given while there is no small copy');
-  mkdirSync(SCANS, { recursive: true });
-  const xem = join(SCANS, `${a2.id}.xem.webp`);
-  writeFileSync(xem, picture('webp')); simulated.push(xem); handOver(SCANS, xem);
-  pic = await aget(QL, `/anh/${a2.id}`);
-  assert.equal(pic.headers['content-type'], 'image/webp', 'the small copy of the scanner is preferred'); assert.equal(pic.body.equals(readFileSync(xem)), true);
+  assert.equal(readFileSync(join(DIR, 'chia-se-anh', `${a2.id}.jpg`)).equals(pic.body), true, 'the original picture is what is given');
   for (const bad of ['zzzzzz99', '..%2f..%2fhe-thong%2fusers', 'a%2Fb']) assert.equal((await aget(QL, `/anh/${bad}`)).status, 404, bad);
   const cookies = `${admins[QL]}; ${await player('a2')}`;
   for (const host of [HOST_PLAYER, '3qdc.wanmeivn.com', '3qdaichien.wanmeivn.com', 'phieubengoan.3qdc.wanmeivn.com', HOST_ADMIN]) {
-    for (const f of [`${a2.id}.jpg`, `${a2.id}.xem.webp`]) {
-      for (const p of [`/chia-se-anh/${f}`, `/chia-se-quet/${f}`, `/games/3qdc/phieu-be-ngoan/chia-se-anh/${f}`, `/data/games/3qdc/phieu-be-ngoan/chia-se-anh/${f}`, `/api/phieu/chia-se-anh/${f}`, `/api/phieu/anh/${a2.id}`, `/api/phieu/chia-se/anh/${a2.id}`, `/tin-tuc-anh/${f}`]) {
+    for (const f of [`${a2.id}.jpg`]) {
+      for (const p of [`/chia-se-anh/${f}`, `/games/3qdc/phieu-be-ngoan/chia-se-anh/${f}`, `/data/games/3qdc/phieu-be-ngoan/chia-se-anh/${f}`, `/api/phieu/chia-se-anh/${f}`, `/api/phieu/anh/${a2.id}`, `/api/phieu/chia-se/anh/${a2.id}`, `/tin-tuc-anh/${f}`]) {
         const x = await request({ host, path: p, headers: { Cookie: cookies } });
         assert.ok(!/^image\//.test(String(x.headers['content-type'] || '')), `${host}${p} served an image`);
         assert.ok(!x.body.equals(readFileSync(join(DIR, 'chia-se-anh', `${a2.id}.jpg`))), `${host}${p} served the picture`);
       }
     }
   }
-  ok('pictures: signed out 401, news editor 403, reviewer / manager get them (private, no-store, nosniff; small copy preferred); no public or player-host address serves one');
+  ok('pictures: signed out 401, news editor 403, reviewer / manager get them (the original; private, no-store, nosniff); no public or player-host address serves one');
 
   // ---------- email, CSV ----------
   const formula = await send201('f1', `=KT${TAG}`);
@@ -272,50 +265,52 @@ try {
   assert.ok(text(await aget(QL, '/csv?st=all')).includes(emailOf('a2')), 'st=all lists every picture');
   ok('email and CSV: a reviewer sees no email anywhere and has no CSV; a manager sees email and block state, CSV (BOM, formula guard, accepted only by default)');
 
-  // ---------- the scanner's groups and the bulk approval ----------
+  // ---------- the gift code of the event ----------
+  const CODE = `KT-${TAG}-ABC`;
+  const evOf = async (k) => (json(await request({ host: HOST_PLAYER, path: '/api/phieu/su-kien', headers: k ? { Cookie: await player(k) } : {} })).suKien || []).find((e) => e.id === 'qua-chia-se');
+  const noCode = (o) => assert.ok(!JSON.stringify(o).includes('KT-' + TAG + '-'), 'the code is not in this answer');
+  for (const bad of ['x'.repeat(65), 'a\nb', 'a\u200bb', 123]) { r = await settingsPut({ code: bad }); expect(r, 400, `bad code ${JSON.stringify(bad).slice(0, 20)}`); assert.equal(json(r).field, 'code'); }
+  expect(await epost(DUYET, '/qua-chia-se', { code: 'x' }), 403, 'a reviewer cannot set the code');
+  r = await settingsPut({ code: `  ${CODE}  ` }); expect(r, 200, 'set the code'); assert.equal(json(r).caiDat.code, CODE, 'the code is trimmed');
+  assert.ok(json(await eget(DUYET)).items.find((e) => e.id === 'qua-chia-se').code === CODE, 'the editor sees the code');
+  noCode(await evOf(null)); noCode(await evOf('b2')); noCode(await info());
+  const mineA3 = await evOf('a3');
+  assert.equal(mineA3.code, undefined, 'the event itself carries no code');
+  assert.equal(mineA3.phieu.st, 'dat'); assert.equal(mineA3.phieu.code, CODE, 'approved: the player sees the code'); assert.equal(mineA3.lichSu[0].code, CODE);
+  assert.equal((await info('a3')).phieu.code, CODE, 'also in the single-event answer');
+  const waiting = await evOf('a2'); assert.equal(waiting.phieu.st, 'cho'); noCode(waiting);
+  const refused = await evOf('a1'); assert.equal(refused.lichSu.find((t) => t.st === 'khong').code, undefined);
+  noCode(refused.lichSu.filter((t) => t.st !== 'dat'));
+  r = await settingsPut({ code: `${CODE}-2` }); expect(r, 200, 'change the code');
+  assert.equal((await evOf('a3')).phieu.code, `${CODE}-2`, 'an approved player sees the new code');
+  r = await settingsPut({ code: '' }); expect(r, 200, 'no code');
+  assert.ok(!('code' in (await evOf('a3')).phieu) && !('code' in (await evOf('a3')).lichSu[0]), 'an event without a code has no code field');
+  ok('gift code: validated and manager-only; never in the public event, a waiting or refused picture, or for a visitor; an approved player gets it, a changed code reaches them, no code = no field');
+
+  // ---------- bulk approval of the ticked pictures ----------
   const g = {};
-  for (const k of ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8']) g[k] = (await send201(k, `KT ${TAG} ${k}`)).id;
-  scan(g.g1, CLEAN);                                  // clean
-  /* g2: never scanned */
-  scan(g.g3, { ...CLEAN, chuKhoa: [] });             // no keyword read
-  scan(g.g4, { ...CLEAN, trungVoi: [g.g1] });        // copy of g1
-  scan(g.g5, { ...CLEAN, nsfw: 0.8 });               // 18+
-  scan(g.g6, { loi: 'ảnh hỏng' });                   // scan failed
-  scan(g.g7, { ...CLEAN, nsfw: 0.5 });               // exactly at the limit counts as 18+
-  scan(g.g8, CLEAN);                                  // clean, another one
-  const want = { g1: 'sach', g2: 'xem-ky', g3: 'xem-ky', g4: 'trung', g5: 'nhay-cam', g6: 'xem-ky', g7: 'nhay-cam', g8: 'sach' };
+  for (const k of ['g1', 'g2', 'g3', 'g4']) g[k] = (await send201(k, `KT ${TAG} ${k}`)).id;
   const listed = json(await aget(DUYET, '?st=cho'));
-  for (const [k, group] of Object.entries(want)) assert.equal(listed.items.find((t) => t.id === g[k]).nhom, group, `${k} is in ${group}`);
-  const l4 = listed.items.find((t) => t.id === g.g4);
-  assert.deepEqual(l4.trungVoi.map((o) => o.id), [g.g1]); assert.equal(l4.trungVoi[0].acc, `KT ${TAG} g1`);
-  assert.equal(listed.items.find((t) => t.id === g.g2).quet.trangThai, 'chua');
-  assert.equal(listed.items.find((t) => t.id === g.g6).quet.trangThai, 'loi');
-  assert.equal(listed.items.find((t) => t.id === g.g5).quet.nsfw, 0.8);
-  const order = listed.items.map((t) => ['sach', 'xem-ky', 'trung', 'nhay-cam'].indexOf(t.nhom));
-  assert.deepEqual(order, [...order].sort((x, y) => x - y), 'the clean group comes first, then the rest');
-  for (const group of ['sach', 'xem-ky', 'trung', 'nhay-cam']) {
-    const part = json(await aget(DUYET, `?st=cho&nhom=${group}`));
-    assert.ok(part.items.every((t) => t.nhom === group && t.st === 'cho'));
-    assert.ok(Object.entries(want).filter(([, v]) => v === group).every(([k]) => part.items.some((t) => t.id === g[k])), `${group} filter`);
-  }
-  assert.ok(listed.choSach >= 2 && listed.counts.nhom.sach >= 2 && listed.counts.st.cho >= 8);
-  // bulk: only pictures that are waiting AND clean now AND among the ones the reviewer was shown
-  expect(await apost('thu-bientap', '/duyet-nhom', {}), 403, 'an editor of news cannot');
+  assert.ok(listed.items.length >= 4 && listed.counts.st.cho >= 4);
+  assert.ok(listed.items.every((t) => !('nhom' in t) && !('quet' in t) && !('trungVoi' in t)), 'no scan field on a picture');
+  assert.ok(!('nhom' in listed.counts) && !('choSach' in listed), 'no group counts');
+  expect(await apost('thu-bientap', '/duyet-nhom', { ids: [g.g1] }), 403, 'an editor of news cannot');
+  expect(await apost(DUYET, '/duyet-nhom', {}), 400, 'no ids');
+  expect(await apost(DUYET, '/duyet-nhom', { ids: [] }), 400, 'empty ids');
+  expect(await apost(DUYET, '/duyet-nhom', { ids: 'abc' }), 400, 'ids not a list');
   expect(await apost(DUYET, '/duyet-nhom', { ids: ['bad id'] }), 400, 'bad ids');
-  r = await apost(DUYET, '/duyet-nhom', { ids: [g.g1, g.g2, g.g3, g.g4, g.g5, g.g6, g.g7] });
-  expect(r, 200, 'bulk'); assert.deepEqual(json(r).ids, [g.g1]); assert.equal(json(r).soLuong, 1);
+  expect(await apost(DUYET, '/duyet-nhom', { ids: [5] }), 400, 'ids not text');
+  expect(await apost(DUYET, '/duyet-nhom', { ids: Array.from({ length: 201 }, (_, i) => `zz${String(i).padStart(6, '0')}`) }), 400, 'more than 200 ids');
+  assert.equal((await info('g2')).phieu.st, 'cho', 'nothing was approved by the refused calls');
+  r = await apost(DUYET, '/duyet-nhom', { ids: [g.g1, g.g2, g.g1, 'zzzzzz99'] });
+  expect(r, 200, 'bulk'); assert.deepEqual(json(r).ids, [g.g1, g.g2]); assert.equal(json(r).soLuong, 2);
   const after = json(await aget(QL, '?st=all')).items;
   const stOf = (k) => after.find((t) => t.id === g[k]).st;
-  assert.equal(stOf('g1'), 'dat'); assert.equal(after.find((t) => t.id === g.g1).xuLyBoi, DUYET);
-  for (const k of ['g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8']) assert.equal(stOf(k), 'cho', `${k} is untouched (not in the clean group, or not shown to the reviewer)`);
-  assert.deepEqual(json(await apost(DUYET, '/duyet-nhom', { ids: [g.g1, g.g8] })).ids, [g.g8], 'an already accepted picture is not counted again');
-  assert.equal(json(await apost(DUYET, '/duyet-nhom', { ids: [] })).soLuong, 0);
-  // a picture changes group when its scan changes (the scan is read again at the moment of the click)
-  scan(g.g2, CLEAN);
-  assert.equal(json(await aget(DUYET, '?st=cho&nhom=sach')).items.some((t) => t.id === g.g2), true);
-  assert.deepEqual(json(await apost(DUYET, '/duyet-nhom', { ids: [g.g2, g.g5] })).ids, [g.g2]);
-  expect(await apost(DUYET, `/${g.g5}`, { st: 'dat' }), 200, 'a reviewer can still judge an 18+ picture by hand');
-  ok('scanner groups: sach / xem-ky (no keyword, unscanned, failed) / trung (with the copied picture) / nhay-cam (18+ from 0.5); clean first; bulk approval takes only waiting + clean + shown pictures');
+  assert.equal(stOf('g1'), 'dat'); assert.equal(stOf('g2'), 'dat'); assert.equal(after.find((t) => t.id === g.g1).xuLyBoi, DUYET);
+  for (const k of ['g3', 'g4']) assert.equal(stOf(k), 'cho', `${k} was not named, so it is untouched`);
+  assert.deepEqual(json(await apost(DUYET, '/duyet-nhom', { ids: [g.g1, g.g3] })).ids, [g.g3], 'an already accepted picture is not counted again');
+  expect(await apost(DUYET, `/${g.g4}`, { st: 'dat' }), 200, 'a reviewer judges one by hand');
+  ok('bulk approval: ids are required (1 to 200, valid codes); only the named pictures that are still waiting are accepted, with counts; nothing else changes');
 
   // ---------- Claude's tools ----------
   let rpcId = 0;
@@ -324,14 +319,15 @@ try {
   const say = (res) => res.content.map((c) => c.text).join('\n');
   const tools = json(await rpc('tools/list')).result.tools.map((t) => t.name);
   for (const t of ['xem_qua_chia_se', 'dat_qua_chia_se', 'khong_dat_qua_chia_se']) assert.ok(tools.includes(t), t);
-  const seen = await mcp('xem_qua_chia_se', { nhom: 'nhay-cam' });
+  const seen = await mcp('xem_qua_chia_se', {});
   assert.ok(!/@|email/i.test(say(seen) + JSON.stringify(seen.structuredContent)), 'no email for a reviewer');
-  assert.match(say(seen), /Nhạy cảm/);
+  assert.ok(!/máy quét|nhóm|18\+|nsfw|chuKhoa/i.test(say(seen) + JSON.stringify(seen.structuredContent)), 'no scan label in the tool answer');
   const g9 = await send201('g9', `KT ${TAG} g9`);
+  assert.ok(say(await mcp('xem_qua_chia_se', {})).includes(g9.id), 'a waiting picture is listed');
   assert.equal((await mcp('khong_dat_qua_chia_se', { id: g9.id })).isError, true, 'a reason is required');
   assert.match(say(await mcp('dat_qua_chia_se', { id: g9.id })), /Đạt/);
   assert.equal((await mcp('dat_qua_chia_se', { id: g9.id })).isError, true, 'only a waiting picture is judged');
-  assert.equal((await mcp('dat_qua_chia_se', { id: g.g1 })).isError, true);
+  assert.equal((await mcp('dat_qua_chia_se', { id: g.g1 })).isError, true, 'an accepted picture is not judged again');
   ok('Claude: 3 tools for a reviewer, no email, a reason needed for Không đạt, a handled picture is never overwritten');
 
   // ---------- record of work ----------
@@ -345,15 +341,14 @@ try {
   assert.ok(lines.some((l) => l.viec === 'qua-chia-se-chan' && /^kt\*\*\*@example\.com$/.test(l.doiTuong)), 'a blocked Gmail is written masked');
   ok('record: every write has its line (accept, refuse, bulk, block, unblock, settings, CSV, Claude), no full email address in it');
 } finally {
-  // put everything back: leftover pictures become "Không đạt" (frees their places), blocklist and settings as found, simulated scans removed
+  // put everything back: leftover pictures become "Không đạt" (frees their places), blocklist and settings as found
   try {
     if (admins[QL]) {
       const items = json(await aget(QL, '?st=all')).items;
       for (const t of items.filter((x) => x.acc.includes(TAG) && x.st !== 'khong')) await apost(QL, `/${t.id}`, { st: 'khong', phanHoi: 'kiểm thử' });
       for (const k of ['a4', 'a5']) await apost(QL, '/bo-chan', { email: emailOf(k) });
-      if (before) await settingsPut({ bat: before.bat, moLuc: before.moLuc, dongLuc: before.dongLuc, tenQua: before.tenQua, loiDan: before.loiDan, chuKhoa: before.chuKhoa });
+      if (before) await settingsPut({ bat: before.bat, moLuc: before.moLuc, dongLuc: before.dongLuc, tenQua: before.tenQua, loiDan: before.loiDan });
     }
   } catch (e) { console.error('cleanup:', e.message); }
-  for (const f of simulated) rmSync(f, { force: true });
 }
 console.log(`\n${n} checks passed`);

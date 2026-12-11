@@ -1,6 +1,6 @@
 // su-kien-api.mjs — the events of the ticket page in the editor, under /quan-tri/api/g/3qdc/su-kien  (a part of Phiếu Bé Ngoan, its permissions)
-//   duyet     GET the list (name, kind, switch, times, state, how many entries; no keywords) — the review screens pick their event from it
-//   quan-ly   also the keywords, POST to add an event, POST /<id> to change one (switch on / off is { bat: true | false })
+//   duyet     GET the list (name, kind, switch, times, limit, state, how many entries) — the review screens pick their event from it
+//   quan-ly   POST to add an event, POST /<id> to change one (switch on / off is { bat: true | false })
 // An id is made from the name and never changes; there is no delete. Every change is written to the record of work (audit-log.mjs).
 import { siteNow } from '../../news/news-files.mjs';
 import { send, oops } from '../api-http.mjs';
@@ -24,7 +24,7 @@ async function counts() {
   return out;
 }
 
-const view = (ev, withKeywords, dem) => ({ ...adminEvent(ev, Date.now(), withKeywords), dem: dem.get(ev.id) || { tong: 0, cho: 0 } });
+const view = (ev, dem) => ({ ...adminEvent(ev), dem: dem.get(ev.id) || { tong: 0, cho: 0 } });
 const label = (ev) => `${ev.ten} (${ev.id})`;
 
 // → true when it answered, false for an address it does not know. The caller has already checked `duyet`.
@@ -36,7 +36,7 @@ export async function api(ctx, req, res, path, body) {
   if (method === 'GET' && sub === '') {
     const dem = await counts();
     send(res, 200, {
-      items: (await listEvents()).map((e) => view(e, manager, dem)),
+      items: (await listEvents()).map((e) => view(e, dem)),
       loai: Object.entries(KINDS).map(([id, ten]) => ({ id, ten })),
       bayGio: siteNow().slice(0, 19) + '+07:00',
     });
@@ -50,7 +50,7 @@ export async function api(ctx, req, res, path, body) {
     if (r.error) { send(res, 400, { error: r.error, field: r.field }); return true; }
     console.log(`[news] ${siteNow()} ${user.username} added event ${r.event.id}`);
     await audit(ctx, 'su-kien-them', label(r.event), `loại ${r.event.loai}`);
-    send(res, 201, { item: view(r.event, true, new Map()) });
+    send(res, 201, { item: view(r.event, new Map()) });
     return true;
   }
   const one = sub.match(/^\/([a-z0-9-]+)$/);
@@ -63,6 +63,6 @@ export async function api(ctx, req, res, path, body) {
   if (changed.includes('bat')) await audit(ctx, r.event.bat ? 'su-kien-bat' : 'su-kien-tat', label(r.event));
   const others = changed.filter((k) => k !== 'bat');
   if (others.length) await audit(ctx, 'su-kien-sua', label(r.event), others.join(', '));
-  send(res, 200, { item: view(r.event, true, await counts()) });
+  send(res, 200, { item: view(r.event, await counts()) });
   return true;
 }

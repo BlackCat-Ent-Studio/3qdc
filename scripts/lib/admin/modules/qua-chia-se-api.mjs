@@ -1,5 +1,5 @@
 // qua-chia-se-admin.mjs — "Quà chia sẻ" in the editor, under /quan-tri/api/g/3qdc/qua-chia-se/…  (a part of Phiếu Bé Ngoan, its permissions)
-//   duyet      list with the scanner's labels (no email), the picture, Đạt / Không đạt, approve the clean group, read the settings
+//   duyet      list (no email), the picture, Đạt / Không đạt, approve the ticked pictures, read the settings
 //   quan-ly    also the Gmail and the blocklist, block / unblock, the CSV
 // The pictures, the bulk approval and the CSV are of one event: `?su-kien=<id>` (default: the first switched-on picture event). The event settings
 // are changed in su-kien-api.mjs. The blocklist is shared by every event.
@@ -8,10 +8,10 @@
 import { siteNow } from '../../news/news-files.mjs';
 import { send, oops } from '../api-http.mjs';
 import { appendAudit } from '../audit-log.mjs';
-import { SHARE_STATES, SHARE_ID_RE, REPLY_MAX, BLOCK_REASON_MAX, publicSettings, maskEmail } from '../../phieu/chia-se-config.mjs';
+import { SHARE_STATES, SHARE_ID_RE, REPLY_MAX, BLOCK_REASON_MAX, APPROVE_MAX, publicSettings, maskEmail } from '../../phieu/chia-se-config.mjs';
 import { resolveEvent } from '../../phieu/su-kien-store.mjs';
-import { listBlocks, blockEmail, unblockEmail, setShareState, sharesCsv, allShares } from '../../phieu/chia-se-store.mjs';
-import { listReview, approveClean, isShareState, isGroup } from '../../phieu/chia-se-review.mjs';
+import { listBlocks, blockEmail, unblockEmail, setShareState, sharesCsv, allShares, approveIds } from '../../phieu/chia-se-store.mjs';
+import { listReview, isShareState } from '../../phieu/chia-se-review.mjs';
 import { sendPhoto } from '../../phieu/chia-se-photo.mjs';
 import { serverName } from '../../phieu/phieu-config.mjs';
 
@@ -38,12 +38,11 @@ export async function api(ctx, req, res, path, body) {
 
   if (method === 'GET' && sub === '') {
     const st = isShareState(q.get('st')) ? q.get('st') : 'all';
-    const nhom = isGroup(q.get('nhom')) ? q.get('nhom') : 'all';
-    send(res, 200, { ...(await listReview({ st, nhom, withEmail: seesEmail, suKien: ev.id })), suKien: { id: ev.id, ten: ev.ten }, caiDat: publicSettings(ev) });
+    send(res, 200, { ...(await listReview({ st, withEmail: seesEmail, suKien: ev.id })), suKien: { id: ev.id, ten: ev.ten }, caiDat: publicSettings(ev) });
     return true;
   }
 
-  // the picture: the small copy the scanner made, else the original; only for accounts that may review
+  // the original picture; only for accounts that may review
   const pic = sub.match(/^\/anh\/([a-z0-9]{6,20})$/);
   if (method === 'GET' && pic) {
     const t = (await allShares()).find((x) => x.id === pic[1]);
@@ -91,17 +90,17 @@ export async function api(ctx, req, res, path, body) {
     return true;
   }
 
-  // Đạt for every waiting picture of the clean group; body.ids = the pictures the reviewer was looking at (optional)
+  // Đạt for the waiting pictures in body.ids (the ones the reviewer ticked / was looking at): 1 to APPROVE_MAX ids, others in the event are left alone
   if (method === 'POST' && sub === '/duyet-nhom') {
-    let ids = null;
-    if (body.ids !== undefined) {
-      if (!Array.isArray(body.ids) || body.ids.length > 2000 || body.ids.some((x) => !SHARE_ID_RE.test(String(x)))) { oops(res, 400, 'Danh sách mã ảnh không hợp lệ.'); return true; }
-      ids = body.ids.map(String);
+    const ids = body.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > APPROVE_MAX || ids.some((x) => typeof x !== 'string' || !SHARE_ID_RE.test(x))) {
+      oops(res, 400, `Cần danh sách từ 1 đến ${APPROVE_MAX} mã ảnh để duyệt.`);
+      return true;
     }
-    const done = await approveClean(user.username, ids, ev.id);
-    console.log(`[news] ${siteNow()} ${user.username} approved ${done.length} share picture(s) of the clean group`);
+    const done = await approveIds([...new Set(ids)], user.username, ev.id);
+    console.log(`[news] ${siteNow()} ${user.username} approved ${done.length} share picture(s) in a batch`);
     if (done.length) await audit(ctx, user, 'qua-chia-se-duyet-nhom', `${done.length} ảnh`, `${ev.id}: ${done.slice(0, 10).join(',')}`);
-    send(res, 200, { soLuong: done.length, ids: done });
+    send(res, 200, { soLuong: done.length, ids: done, boQua: new Set(ids).size - done.length });
     return true;
   }
 

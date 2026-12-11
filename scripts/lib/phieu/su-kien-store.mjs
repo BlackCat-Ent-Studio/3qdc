@@ -9,14 +9,14 @@ import { readJson, writeJsonAtomic, siteNowSeconds } from '../news/news-files.mj
 import { DATA_DIR } from './phieu-config.mjs';
 import { EVENT_FILE, LEGACY_SETTINGS_FILE, KINDS, TICKET_EVENT, SHARE_EVENT, EVENT_ID_RE, ORDER_MAX, eventDefaults, checkEvent, slugOf } from './su-kien-config.mjs';
 
-const FIELDS = ['ten', 'loiDan', 'tenQua', 'bat', 'moLuc', 'dongLuc', 'thuTu', 'chuKhoa'];
+const FIELDS = ['ten', 'loiDan', 'tenQua', 'bat', 'moLuc', 'dongLuc', 'thuTu', 'gioiHan', 'code'];
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 
 // One event in the order the file keeps its fields
 function shape(e) {
   return {
-    id: e.id, loai: e.loai, ten: e.ten, loiDan: e.loiDan, tenQua: e.tenQua, bat: e.bat, moLuc: e.moLuc, dongLuc: e.dongLuc, thuTu: e.thuTu,
-    ...(e.loai === 'anh' ? { chuKhoa: [...e.chuKhoa] } : {}), taoLuc: e.taoLuc, taoBoi: e.taoBoi,
+    id: e.id, loai: e.loai, ten: e.ten, loiDan: e.loiDan, tenQua: e.tenQua, bat: e.bat, moLuc: e.moLuc, dongLuc: e.dongLuc, thuTu: e.thuTu, gioiHan: e.gioiHan, code: e.code,
+    taoLuc: e.taoLuc, taoBoi: e.taoBoi,
   };
 }
 
@@ -38,7 +38,7 @@ async function seed() {
   const legacy = await readJson(LEGACY_SETTINGS_FILE, null);
   const old = legacy && typeof legacy === 'object' && !Array.isArray(legacy) ? ('bat' in legacy ? legacy : legacy[SHARE_EVENT]) : null;
   const carried = {};
-  for (const k of ['bat', 'moLuc', 'dongLuc', 'tenQua', 'loiDan', 'chuKhoa']) if (old && typeof old === 'object' && k in old) carried[k] = old[k];
+  for (const k of ['bat', 'moLuc', 'dongLuc', 'tenQua', 'loiDan']) if (old && typeof old === 'object' && k in old) carried[k] = old[k];
   const at = siteNowSeconds();
   const items = [
     lenient({ id: TICKET_EVENT, loai: 'phieu', ten: 'Phiếu Bé Ngoan', bat: true, thuTu: 1, taoLuc: at, taoBoi: 'he-thong' }),
@@ -87,7 +87,7 @@ function exclusive(fn) {
 }
 
 const byOrder = (a, b) => a.thuTu - b.thuTu || a.taoLuc.localeCompare(b.taoLuc) || a.id.localeCompare(b.id);
-const copy = (e) => ({ ...e, ...(e.chuKhoa ? { chuKhoa: [...e.chuKhoa] } : {}) });
+const copy = (e) => ({ ...e });
 
 /** Every event in display order (copies). */
 export async function listEvents() { return (await load()).slice().sort(byOrder).map(copy); }

@@ -5,7 +5,7 @@ import { mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { join } from 'node:path';
 import { IMAGE_TYPES, UPLOAD_MAX } from '../news/news-uploads.mjs';
-import { PHOTO_DIR, SCAN_DIR, SHARE_ID_RE } from './chia-se-config.mjs';
+import { PHOTO_DIR, SHARE_ID_RE } from './chia-se-config.mjs';
 
 export const PHOTO_MAX = UPLOAD_MAX;
 // A too-big picture is read and thrown away up to this size before the refusal is sent, so the phone gets the sentence instead of a
@@ -76,25 +76,20 @@ export async function receivePhoto(req, id) {
   }
 }
 
-/** Gives the received picture its final name (the scanner only looks at final names). */
+/** Gives the received picture its final name (a half-written file never has the final name). */
 export const finishPhoto = (p) => rename(p.tmp, p.file);
 /** Throws a received picture away (it was refused, or saving the list failed). */
 export const dropPhoto = (p) => Promise.all([rm(p.tmp, { force: true }), rm(p.file, { force: true })]).catch(() => {});
 
 /**
- * Answers a GET for picture `id` with the small picture the scanner made, else the original. The caller has checked the rights.
+ * Answers a GET for the original of picture `id`. The caller has checked the rights.
  * → true when answered; false when there is no such picture.
  */
 export async function sendPhoto(req, res, id, ext) {
   if (!SHARE_ID_RE.test(id) || !Object.hasOwn(EXT_MIME, ext)) return false;
-  let file = join(SCAN_DIR, `${id}.xem.webp`);
-  let type = 'image/webp';
-  let s = await stat(file).catch(() => null);
-  if (!s || !s.isFile()) {
-    file = join(PHOTO_DIR, `${id}.${ext}`);
-    type = EXT_MIME[ext];
-    s = await stat(file).catch(() => null);
-  }
+  const file = join(PHOTO_DIR, `${id}.${ext}`);
+  const type = EXT_MIME[ext];
+  const s = await stat(file).catch(() => null);
   if (!s || !s.isFile()) return false;
   res.writeHead(200, {
     'Content-Type': type, 'Content-Length': s.size, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store',

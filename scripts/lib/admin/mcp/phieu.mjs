@@ -87,10 +87,10 @@ export const PHIEU_TOOLS = [
         waiting.set(eventOf(t), { tong: c.tong + 1, cho: c.cho + (t.st === 'cho' ? 1 : 0) });
       }
       const NAMES = { tat: 'tắt', 'dang-mo': 'đang mở', 'sap-mo': 'sắp mở', 'da-dong': 'đã đóng' };
-      const items = events.map((e) => ({ ...adminEvent(e, Date.now(), false), cho: (waiting.get(e.id) || { cho: 0 }).cho }));
-      const lines = items.map((e) => `• ${e.id} · ${KINDS[e.loai]} · ${e.ten} · ${NAMES[e.trangThai]}${e.moLuc ? ` · mở ${fmt(e.moLuc)}` : ''}${e.dongLuc ? ` · đóng ${fmt(e.dongLuc)}` : ''} · đang chờ ${e.cho}`);
+      const items = events.map((e) => ({ ...adminEvent(e), cho: (waiting.get(e.id) || { cho: 0 }).cho }));
+      const lines = items.map((e) => `• ${e.id} · ${KINDS[e.loai]} · ${e.ten} · ${NAMES[e.trangThai]} · ${e.gioiHan === 'mot-lan' ? 'một lần' : 'mỗi ngày'}${e.moLuc ? ` · mở ${fmt(e.moLuc)}` : ''}${e.dongLuc ? ` · đóng ${fmt(e.dongLuc)}` : ''} · đang chờ ${e.cho}`);
       return text(`${items.length} sự kiện:\n${lines.join('\n')}`, {
-        structuredContent: { items: items.map((e) => ({ id: e.id, loai: e.loai, ten: e.ten, bat: e.bat, trangThai: e.trangThai, moLuc: e.moLuc, dongLuc: e.dongLuc, dangCho: e.cho })) },
+        structuredContent: { items: items.map((e) => ({ id: e.id, loai: e.loai, ten: e.ten, bat: e.bat, trangThai: e.trangThai, gioiHan: e.gioiHan, moLuc: e.moLuc, dongLuc: e.dongLuc, dangCho: e.cho })) },
       });
     },
   },

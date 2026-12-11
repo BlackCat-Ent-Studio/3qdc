@@ -68,11 +68,9 @@ put(root, 'he-thong/mcp-tokens.json', JSON.stringify([
 const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const ticket = (id, email, acc) => ({ id, email, ten: 'Người Chơi', acc, server: 'S1', qua: ['Quà thử'], ghiChu: 'ghi chú thử', luc: `${today}T08:00:00+07:00`, ngay: today, st: 'cho', phanHoi: '' });
 put(root, 'games/3qdc/phieu-be-ngoan/phieu.json', JSON.stringify({ items: [ticket('tk0000000001', 'nguoi.choi.mot@example.com', 'nv1'), ticket('tk0000000002', 'nguoi.choi.hai@example.com', 'nv2'), ticket('tk0000000003', 'nguoi.choi.ba@example.com', 'nv3'), ticket('tk0000000004', 'nguoi.choi.bon@example.com', 'nv4')] }));
-// Quà chia sẻ: three pictures with the scanner's results written by hand (clean / unscanned / 18+)
+// Quà chia sẻ: three waiting pictures
 const share = (id, email, acc) => ({ id, suKien: 'qua-chia-se', luc: `${today}T09:00:00+07:00`, email, ten: '', acc, accKey: acc.toLowerCase(), server: 'S1', anh: `${id}.png`, bytes: 10, st: 'cho', phanHoi: '', xuLyBoi: '', xuLyLuc: '' });
 put(root, 'games/3qdc/phieu-be-ngoan/chia-se.json', JSON.stringify({ items: [share('cs0000000001', 'chia.se.mot@example.com', 'cs1'), share('cs0000000002', 'chia.se.hai@example.com', 'cs2'), share('cs0000000003', 'chia.se.ba@example.com', 'cs3')] }));
-put(root, 'games/3qdc/phieu-be-ngoan/chia-se-quet/cs0000000001.json', JSON.stringify({ phash: 'a', nsfw: 0.01, chuKhoa: ['chia se'], trungVoi: [], xem: 'cs0000000001.xem.webp', luc: `${today}T09:00:05+07:00` }));
-put(root, 'games/3qdc/phieu-be-ngoan/chia-se-quet/cs0000000003.json', JSON.stringify({ phash: 'b', nsfw: 0.9, chuKhoa: ['share'], trungVoi: [], xem: 'cs0000000003.xem.webp', luc: `${today}T09:00:06+07:00` }));
 const PHONES = ['0912000001', '0912000002', '0912000003'];
 put(root, 'games/3qdc/dang-ky-som/dang-ky.jsonl', PHONES.map((sdt, i) => JSON.stringify({ sdt, luc: `2026-11-0${i + 1}T10:00:00+07:00`, ip: '203.0.113.5', nguon: 'thu' })).join('\n') + '\n');
 
@@ -342,17 +340,16 @@ try {
   // ---------- Quà chia sẻ ----------
   const seenShare = await done(CODES.dongvu, 'xem_qua_chia_se');
   assert.ok(!/@|email/i.test(say(seenShare) + JSON.stringify(seenShare.structuredContent)), 'a reviewer never sees email addresses of the pictures');
-  assert.match(say(seenShare), /Mã cs0000000001 .*nhóm Sạch/);
-  assert.match(say(seenShare), /Mã cs0000000002 .*nhóm Xem kỹ[\s\S]*chưa quét/);
-  assert.match(say(seenShare), /Mã cs0000000003 .*nhóm Nhạy cảm/);
-  assert.match(say(await done(CODES.pql, 'xem_qua_chia_se', { nhom: 'sach' })), /Email: chia\.se\.mot@example\.com/, 'a manager sees the email');
+  for (const id of ['cs0000000001', 'cs0000000002', 'cs0000000003']) assert.match(say(seenShare), new RegExp(`Mã ${id} `));
+  assert.ok(!/máy quét|nhóm|18\+|chưa quét/i.test(say(seenShare) + JSON.stringify(seenShare.structuredContent)), 'no scanner label anywhere');
+  assert.match(say(await done(CODES.pql, 'xem_qua_chia_se', {})), /Email: chia\.se\.mot@example\.com/, 'a manager sees the email');
   await refusedWith(CODES.dongvu, 'khong_dat_qua_chia_se', { id: 'cs0000000002' }, /lý do/);
   await refusedWith(CODES.dongvu, 'dat_qua_chia_se', { id: 'KHONG-HOP-LE' }, /Mã ảnh không hợp lệ/);
   assert.match(say(await done(CODES.dongvu, 'dat_qua_chia_se', { id: 'cs0000000001' })), /Đạt/);
   await refusedWith(CODES.dongvu, 'khong_dat_qua_chia_se', { id: 'cs0000000001', phan_hoi: 'x' }, /đã được xử lý trước đó/);
   await done(CODES.dongvu, 'khong_dat_qua_chia_se', { id: 'cs0000000002', phan_hoi: 'Ảnh không có nội dung chia sẻ' });
   for (const name of ['xem_qua_chia_se', 'dat_qua_chia_se', 'khong_dat_qua_chia_se']) await noTool(CODES.viet, name, { id: 'cs0000000003' });
-  ok('Quà chia sẻ: reviewer tools show the scanner labels without email, manager sees email, only a waiting picture is judged, no right → no tool');
+  ok('Quà chia sẻ: reviewer tools show no scanner label and no email, manager sees email, only a waiting picture is judged, no right → no tool');
 
   // ---------- early sign-ups ----------
   const stat = await done(CODES.dk, 'thong_ke_dang_ky');
